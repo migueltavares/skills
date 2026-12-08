@@ -26,7 +26,7 @@ Read the project's AGENTS.md and any earlier design decisions in `docs/handoff/`
 - languages, and whether the site switches EN | PT;
 - what must stay as it is.
 
-List every page and state in scope (empty, error, logged out, the landing page, each role's view) and confirm the list with the user before building.
+List every page and state in scope (empty, error, logged out, the landing page, each role's view, plus at least one realistic dense stress state such as a crowded day, long names, or a 10+ item group) and confirm the list with the user before building.
 
 Then look at what exists today. Screenshot every current page at 1440 and 390 in one run, `node <skill-dir>/scripts/check.mjs <url>... --out mockups/<slug>/shots` (`<skill-dir>` is this skill's absolute installed path). States that share a path, such as an empty and a filled list, each need a name: `--page before-empty=<url>`. Then read the live CSS for the container or wrapper width, base font size, sidebar width and brand colours. The options keep those unless the user asks to change them. When they conflict with a design doc, show both and ask which wins.
 
@@ -51,7 +51,7 @@ node <skill-dir>/scripts/check.mjs mockups/<slug>/index.html --out mockups/<slug
 
 The folder run leaves out `index.html`, which is the screen the user chooses from, so check it on its own once its images exist.
 
-It loads each option at 1440 and 390 in headless Chrome, saves screenshots to `mockups/<slug>/shots/`, and exits 1 when a page scrolls sideways, naming the elements that stick out. Look at the screenshots too: fix clipped text, broken wrapping and unreadable contrast before the user sees anything. The index thumbnails can use these screenshots.
+It loads each option at 1440 and 390 in headless Chrome, saves screenshots to `mockups/<slug>/shots/`, and exits 1 when a page scrolls sideways, naming the elements that stick out. Because the script only checks document-wide sideways overflow, look at the screenshots too: fix clipped vertical overflow inside fixed-height containers, unreachable controls, clipped text, broken wrapping and unreadable contrast before the user sees anything. The index thumbnails can use these screenshots.
 
 Done when the script exits 0 and every screenshot looks right at both widths.
 

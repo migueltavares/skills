@@ -7,21 +7,22 @@ Repo: <absolute path>, branch <branch>, base commit <sha>. Read AGENTS.md first.
 Goal: <the user's goal in one line, so trade-offs go the right way>.
 
 Step <n>: <imperative title>.
-Where: <path:line -> symbol> for each place the change goes.
+Where: <path:line -> symbol> for each existing place the change touches.
+Create: <path -> class or symbol> for each new file or symbol this step adds (omit when editing only existing files).
 Reuse: <the existing helper or pattern to follow, with path:line>.
 Contract: <the behaviour that must be true afterwards, observable by someone who never read this brief>.
-Verify: <exact command> exits 0. <Name the new test that fails before the change and passes after.>
+Verify: <exact command> exits 0. State the proof: a repro command or temporary test removed before commit, or a permanent test when guarding a realistic future regression existing checks miss (or when the repo requires one).
 Fence: change only <files or areas>. Leave <the adjacent thing> alone.
 Pre-approved: <small edits next to the fence that you expect, such as a missing model relation, a factory state, or a test fixture that conflicts only because of the new rule>. Make these and list them in the report instead of asking.
-Stop and ask if: a named file or symbol is missing or has moved; the contract needs changes outside the fence and the pre-approved list; a test outside this step goes red; Verify passes for a reason the contract doesn't explain.
+Stop and ask if: a named existing file or symbol under Where is missing or has moved; the contract needs changes outside the fence and the pre-approved list; a test outside this step goes red; Verify passes for a reason the contract doesn't explain.
 
-Rules: do not stage, commit, push or open a PR. Run only the test files for this step, never the full suite, since other implementers may be testing at the same time and fakes such as Storage::fake share one directory. <When implementers run tests at the same time on a MySQL or MariaDB test database: prefix every test command with DB_DATABASE=<this worker's _test database>.> Run formatters (Pint, Prettier, php-cs-fixer) only on the files you changed, never on the whole repo, because other files in this checkout belong to other workers. <Project rules that apply.>
+Rules: do not stage, commit, push, open a PR, or call watch_pull_request. Run only the test files for this step, never the full suite, since other implementers may be testing at the same time and fakes such as Storage::fake share one directory. <When implementers run tests at the same time on a MySQL or MariaDB test database: prefix every test command with DB_DATABASE=<this worker's _test database>.> Run formatters (Pint, Prettier, php-cs-fixer) only on the files you changed, never on the whole repo, because other files in this checkout belong to other workers. <Project rules that apply.>
 Report: the files you changed, the Verify output, and anything you could not do, with the reason.
 ```
 
 ## Writing it
 
-- **Ground every anchor.** Open the file and find the symbol before writing `Where`. The symbol locates the work; the line number is a citation that drifts. When they disagree later, the symbol wins.
+- **Ground every anchor.** Open the file and find the symbol before writing `Where`. The symbol locates the work; the line number is a citation that drifts. When they disagree later, the symbol wins. Put new files and symbols under `Create` so the parent doesn't have to stub them first.
 - **Contracts state behaviour, never the edit.** "A visit at 23:59 counts on that day" can be checked by anyone. "Update the date logic" can't.
 - **Pre-approve the obvious neighbours.** Most stopped runs ask for permission the orchestrator would grant anyway. Think about which adjacent edit the step forces, and list it under Pre-approved.
 - **Verify is a command.** A check that asks the implementer to judge its own work isn't one. When you can't write the command, the step isn't decided yet.

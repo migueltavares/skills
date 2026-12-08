@@ -4,9 +4,12 @@
 # did not. Anything that needs judgment is reported, never acted on.
 #
 # Usage:
-#   cleanup.sh [--plan] [--skip-worktree <path>]... <pr>...
+#   cleanup.sh [--plan] [--closed] [--skip-worktree <path>]... <pr>...
 #       Clean up after these PRs. --plan reports what would happen and deletes
-#       nothing. --skip-worktree protects a checkout another thread uses, the
+#       nothing. --closed also allows cleaning up explicitly named CLOSED
+#       (unmerged) PRs after the user confirmed dropping them; all branch,
+#       worktree and late-commit safety checks still apply, and --closed never
+#       sweeps. --skip-worktree protects a checkout another thread uses, the
 #       main checkout included: it is neither switched, removed, nor has its
 #       branch deleted.
 #   cleanup.sh
@@ -29,13 +32,15 @@ set -uo pipefail
 die() { echo "STOP $*"; echo "Loose ends: STOP $*"; exit 1; }
 
 plan=false
+allow_closed=false
 skips=()
 prs=()
 while [ $# -gt 0 ]; do
     case $1 in
         --plan) plan=true ;;
+        --closed) allow_closed=true ;;
         --skip-worktree) [ $# -ge 2 ] || die "--skip-worktree needs a path"; skips+=("$(realpath -m "$2")"); shift ;;
-        -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
         *) [[ "$1" =~ ^#?[0-9]+$ ]] || die "unknown argument: $1"; prs+=("${1#\#}") ;;
     esac
     shift
@@ -119,6 +124,7 @@ default=$(g ls-remote --symref origin HEAD | awk '/^ref:/{sub("refs/heads/", "",
 
 # ---------- Sweep: list candidates, delete nothing ----------
 if [ ${#prs[@]} -eq 0 ]; then
+    $allow_closed && die "--closed requires PR numbers"
     open_json=$(ghm pr list --state open --limit 1000 --json number,headRefName,baseRefName) || die "gh pr list failed"
     merged_json=$(ghm pr list --state merged --limit 1000 --json number,headRefName,headRefOid) || die "gh pr list failed"
     found=0
@@ -184,7 +190,11 @@ for n in "${prs[@]}"; do
     base=$(jq -r .baseRefName <<<"$pr")
     fork=$(jq -r .isCrossRepository <<<"$pr")
 
-    if [ "$state" != "MERGED" ]; then
+    if [ "$state" = "MERGED" ]; then
+        :
+    elif [ "$state" = "CLOSED" ] && $allow_closed; then
+        :
+    else
         flag "SKIP #$n is $state, not merged"
         continue
     fi
@@ -295,19 +305,22 @@ for n in "${prs[@]}"; do
     fi
 
     # Issues the PR closes, named by URL so a cross-repo reference stays exact.
-    while read -r url; do
-        [ -n "$url" ] || continue
-        if ! st=$(ghm issue view "$url" --json state | jq -r .state); then
-            stop "gh issue view $url failed"; continue
+    # Only merged PRs deliver or close referenced issues.
+    if [ "$state" = "MERGED" ]; then
+        while read -r url; do
+            [ -n "$url" ] || continue
+            if ! st=$(ghm issue view "$url" --json state | jq -r .state); then
+                stop "gh issue view $url failed"; continue
+            fi
+            [ "$st" = "OPEN" ] && flag "ISSUE $url is still open: close it if #$n delivered it, else comment what is left"
+        done < <(jq -r '.closingIssuesReferences[].url' <<<"$pr")
+        # "Closes part of #N" also closes #N, but only on a merge into the default branch.
+        if [ "$base" = "$default" ]; then
+            for i in $(jq -r .body <<<"$pr" | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) part of #[0-9]+' | grep -oE '[0-9]+$' | sort -u); do
+                st=$(ghm issue view "$i" --json state | jq -r .state) || { stop "gh issue view $i failed"; continue; }
+                [ "$st" = "CLOSED" ] && flag "PARTIAL #$i was closed by \"part of\" wording in #$n. Reopen it with a comment if work is left"
+            done
         fi
-        [ "$st" = "OPEN" ] && flag "ISSUE $url is still open: close it if #$n delivered it, else comment what is left"
-    done < <(jq -r '.closingIssuesReferences[].url' <<<"$pr")
-    # "Closes part of #N" also closes #N, but only on a merge into the default branch.
-    if [ "$base" = "$default" ]; then
-        for i in $(jq -r .body <<<"$pr" | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) part of #[0-9]+' | grep -oE '[0-9]+$' | sort -u); do
-            st=$(ghm issue view "$i" --json state | jq -r .state) || { stop "gh issue view $i failed"; continue; }
-            [ "$st" = "CLOSED" ] && flag "PARTIAL #$i was closed by \"part of\" wording in #$n. Reopen it with a comment if work is left"
-        done
     fi
 done
 

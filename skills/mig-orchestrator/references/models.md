@@ -17,6 +17,7 @@ The project's `## Models` section and `~/.agents/mig/models.md` override this ta
 | Discovery | Read-only lookups: find files, map callers | Claude Haiku 5.5 | Gemini 3.8 Flash, thought_level low, then Claude Sonnet 5.5 |
 | Verify | Check review findings for `mig-review-findings` | Claude Sonnet 5.5, effort medium | GPT-6.2 Sol, reasoning medium |
 | Review | Independent review: a provider that didn't write that part of the diff | Gemini 4 Neon at high for code Claude or Sol wrote, Claude Opus 5.5 for code Gemini wrote. GPT-6.2 Sol at high is the second choice for code Claude or Gemini wrote | A fresh-context subagent on the same model, reported as same-provider |
+| Council | Full three-provider panel for `mig-council full` | Claude Opus 5.5 (effort high), Gemini 4 Neon (thought_level high), GPT-6.2 Sol (reasoningEffort high) | Report the missing provider or model and ask; never substitute silently |
 
 Sonnet implements by default because Sol at high was slow for little gain on these tasks. When Sol implements, it runs at medium.
 
@@ -36,7 +37,7 @@ In T3 Code, `orchestrator_capabilities` lists each provider's `providerInstanceI
 
 Gemini runs through the `antigravity` provider instance, so a Gemini target is `{providerInstanceId: "antigravity", model: "gemini-4-neon", options: {thought_level: "high"}}`. `options` is an object of option ids and values for every provider. Its usage counts against the signed-in Google account's plan. Antigravity also lists Claude models; run those on the Claude provider instead. Skip its `gemini-pro-orchestrator-*` entries for children. When `antigravity` is missing or can't run child tasks, use the next model in the row.
 
-When a model from the table isn't listed, pick the closest one by role from what is, and say which one you used in the report.
+When a model from the table isn't listed, pick the closest one by role from what is, and say which one you used in the report. Exception: for `Council` (and any model the user names explicitly), report the unavailable model and ask instead of substituting.
 
 Outside T3 Code, Gemini isn't available, so rows that name it fall through to their next model:
 

@@ -23,7 +23,7 @@ Input: PR numbers in any form (`/mig-merged 12 14`, "PR 12 and 14", "#12, #14"),
 
 ## Safety rules
 
-- A branch is deleted only after `gh` reports its PR as `MERGED`, and only when it holds nothing the PR did not. The script checks both, and reads the remote tip again just before deleting.
+- A branch is deleted only after `gh` reports its PR as `MERGED` (or `CLOSED` when called with `--closed` for a dropped PR the user confirmed), and only when it holds nothing the PR did not. The script checks both, and reads the remote tip again just before deleting.
 - Retarget before deleting. Deleting a branch that an open PR uses as its base closes that PR, so the script keeps such a branch and reports it.
 - History only moves forward here: plain pushes, merges and cherry-picks.
 
@@ -36,10 +36,10 @@ Run `bash <skill-dir>/scripts/cleanup.sh` with no arguments. It changes nothing.
 In T3 Code, first find the worktrees other threads use: list the project's unsettled threads with `t3_thread_list` (`settled: false`), and for each one other than this thread, call `t3_worktree_list` with its `threadId`. Pass each of their checkout paths as `--skip-worktree <path>`.
 
 ```bash
-bash <skill-dir>/scripts/cleanup.sh [--skip-worktree <path>]... <pr>...
+bash <skill-dir>/scripts/cleanup.sh [--closed] [--skip-worktree <path>]... <pr>...
 ```
 
-The script updates the default branch in the main checkout, removes clean worktrees on merged branches, deletes the local and remote branches, and checks the issues each PR closes. Add `--plan` to see what it would do without changing anything.
+The script updates the default branch in the main checkout, removes clean worktrees on merged branches, deletes the local and remote branches, and checks the issues each PR closes. Add `--plan` to see what it would do without changing anything. Pass `--closed` only when the user explicitly approved dropping a closed, unmerged PR (for example from `mig-catch-up`); it runs the same branch, worktree and late-commit safety checks and skips closing-issue checks.
 
 Exit 0 means nothing is left for you. Exit 3 means some lines need you; the last line repeats them as `Loose ends:`. Exit 1 means git or gh failed: show the `STOP` lines, fix the cause when it is clear, and run the script again. Otherwise stop and show them to the user.
 

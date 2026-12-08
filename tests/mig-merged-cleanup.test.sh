@@ -92,6 +92,10 @@ h=$(branch feat-h); pr 9 MERGED feat-h "$h"
 i=$(branch feat-i); pr 10 MERGED feat-i "$i"
 j=$(branch feat-j); pr 12 MERGED feat-j "$j"; wt "$tmp/wt-j" feat-j; touch "$tmp/wt-j/notes.local"
 k=$(branch feat-k); pr 13 MERGED feat-k "$k"
+m=$(branch feat-m); pr 14 CLOSED feat-m "$m" 60 "Closes part of #61"; wt "$tmp/wt-m" feat-m
+n_late=$(branch feat-n); pr 15 CLOSED feat-n "$n_late"; wt "$tmp/wt-n" feat-n
+git -C "$tmp/wt-n" commit -q --allow-empty -m late-on-closed
+p_dirty=$(branch feat-p); pr 16 CLOSED feat-p "$p_dirty"; wt "$tmp/wt-p" feat-p; touch "$tmp/wt-p/wip"
 git worktree add -q --detach "$tmp/wt-detached" main
 mv "$tmp/wt-detached" "$tmp/moved-away"   # an unreachable checkout that prune would forget
 echo '[{"number":30,"headRefName":"feat-z","baseRefName":"feat-c"},{"number":11,"headRefName":"feat-i","baseRefName":"main"}]' > "$fix/open.json"
@@ -135,6 +139,27 @@ check "ignored notes kept" yes "$(exists "$tmp/wt-j/notes.local")"
 # A PR that is not merged is skipped.
 check "open PR exits 3" 3 "$(run "$tmp/main" 5)"
 check "open PR skipped" yes "$(has '^SKIP #5 is OPEN')"
+
+# A closed unmerged PR is skipped without --closed, and deleted cleanly with --closed (skipping issue checks).
+check "closed PR without --closed exits 3" 3 "$(run "$tmp/main" 14)"
+check "closed PR without --closed skipped" yes "$(has '^SKIP #14 is CLOSED')"
+check "closed PR without --closed kept" yes "$(remote_has feat-m)"
+check "--closed rejects sweep without PR numbers" 1 "$(run "$tmp/main" --closed)"
+check "--closed still skips open PR" 3 "$(run "$tmp/main" --closed 5)"
+check "--closed cleans up closed PR" 0 "$(run "$tmp/main" --closed 14)"
+check "--closed removes worktree" no "$(exists "$tmp/wt-m")"
+check "--closed deletes local branch" no "$(local_has feat-m)"
+check "--closed deletes remote branch" no "$(remote_has feat-m)"
+check "--closed skips closing-issue checks" no "$(has '^ISSUE ')"
+check "--closed skips partial-issue checks" no "$(has '^PARTIAL ')"
+
+# --closed still protects late commits and dirty worktrees.
+check "--closed keeps late commits" 3 "$(run "$tmp/main" --closed 15)"
+check "--closed reports late commits" yes "$(has '^LATE feat-n')"
+check "--closed keeps late remote branch" yes "$(remote_has feat-n)"
+check "--closed keeps dirty worktree" 3 "$(run "$tmp/main" --closed 16)"
+check "--closed reports dirty worktree" yes "$(has "^DIRTY $tmp/wt-p")"
+check "--closed keeps dirty branch" yes "$(local_has feat-p)"
 
 # An open closing issue and "part of" wording are reported; the branch still goes.
 check "open issue exits 3" 3 "$(run "$tmp/main" 6)"

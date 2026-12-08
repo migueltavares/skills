@@ -1,7 +1,7 @@
 {
   "name": "mig-skills",
-  "version": "0.3.0",
-  "description": "Agent skills for repos where a merge deploys: orchestrate issues across models, merge PRs one deploy at a time, hand off between threads, verify reviews, audit apps and sites, write European Portuguese, and keep agents from wiping Laravel databases.",
+  "version": "0.4.0",
+  "description": "Agent skills for repos where a merge deploys: orchestrate issues across models, run cross-provider councils, resume or drop old threads, merge PRs one deploy at a time, hand off between threads, verify reviews, audit apps and sites, write European Portuguese, and keep agents from wiping Laravel databases.",
   "author": {
     "name": "Miguel Tavares",
     "url": "https://github.com/migueltavares"
@@ -21,6 +21,8 @@
   ],
   "skills": [
     "./skills/mig-audit-codebase",
+    "./skills/mig-catch-up",
+    "./skills/mig-council",
     "./skills/mig-laravel-guardrails",
     "./skills/mig-memory-evolution",
     "./skills/mig-merge",

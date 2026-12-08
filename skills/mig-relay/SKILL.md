@@ -42,7 +42,7 @@ Before writing its prompt, try to prove it is no longer needed:
 - Read the issue and open the files and symbols it names.
 - Read `git log` and the merged PRs since the issue was written. Earlier work often fixes part of it.
 
-Reach one verdict, citing the files you read or the commands you ran, and note the commit you checked against (`git rev-parse --short origin/<default branch>`):
+Reach one verdict, citing the files you read or the commands you ran, and check against the commit the next thread will actually start from (`origin/<default branch>` for independent work, or the required local commit for dependent or stacked work; never cite `origin/<default branch>` while reading files from an unmerged branch). Record that short SHA (`git rev-parse --short <base>`):
 - **Still needed** as written.
 - **Needed, scope changed**: say what changed.
 - **Already done**: show the evidence, suggest closing the issue, and move to the next item.
@@ -79,12 +79,14 @@ Keep "Lessons that apply" short. A lesson that has already appeared in three pro
 2. Right next to the block, print one line naming the recommended model and effort for the next thread: `Next thread: <model>, <effort>. <One-sentence reason>.` Take the `Orchestrate` row from the project's `## Models` section or `~/.agents/mig/models.md`; when neither has one, use this thread's model and effort and say so.
 3. Print the loose ends. When the calling skill (`mig-merged`, `mig-merge`) handed over its list, use that list. Otherwise collect them: uncommitted worktrees, untracked files, open PRs, checks not run. Give each one a verdict, either "fix now: <what you would do>" or "leave, because <reason>". Print `Loose ends: none` when there are none.
 4. Send a push notification when the host has one (`PushNotification` in Claude Code): "<project>: next prompt ready, #<N>".
-5. Ask: "Open the next thread? Reply go." When any loose end says "fix now", ask instead: "Reply go to fix the loose ends marked fix now and open the next thread."
+5. Ask with the host's question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_question` in Antigravity): "Open the next thread? Reply go." When any loose end says "fix now", ask instead: "Reply go to fix the loose ends marked fix now and open the next thread."
 
 On "go", fix the loose ends marked "fix now" first. Then, in T3 Code, open a thread in the same project with `t3_thread_launch`:
 - the prompt as its first message, and a short title such as `#<N> <title>`;
 - `modelSelection` set to the model and effort from item 2;
 - the same workspace strategy as this thread: a new worktree when `t3_worktree_status` shows this thread runs in one.
+
+After verifying the launch succeeded, run any pending `LAST` worktree removal command last (as `mig-merged` describes). When no loose ends remain, any PR watch is unwatched, and the user authorized settling or launched the handoff, settle this thread with `t3_thread_organize`.
 
 Outside T3 Code, the prompt is ready to paste.
 

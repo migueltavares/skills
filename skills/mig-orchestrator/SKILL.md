@@ -63,7 +63,7 @@ In T3 Code, call `orchestrator_capabilities` once and map each role to a model i
 
 ## 4. Delegate
 
-Before the first delegation, write every file, class and symbol that a brief names but that doesn't exist yet. An implementer that can't find a named symbol stops, and a fresh run costs a full restart.
+Before the first delegation, verify every existing file and symbol named under `Where` in the brief. Mark new files, classes and symbols under `Create` instead of writing empty stubs in the parent, unless two parallel steps depend on the same new interface.
 
 For each step, in order:
 
@@ -87,7 +87,7 @@ For each step, after its implementer reports:
 
 A step that misses its contract goes back with specific corrections, at most twice. After that, do it yourself. Security logic (authorization, permissions, payments, secrets, uploads, anything that touches personal data) is written or rewritten by the main thread.
 
-Then run the full test suite once, and every other check CI runs (lint, static analysis, dependency audit), so a push never fails on a check nobody ran locally. Use the project's local CI command when AGENTS.md names one.
+Then run the full test suite once, and every other check CI runs (lint, static analysis, dependency audit), so a push never fails on a check nobody ran locally. Use the project's local CI command when AGENTS.md names one. When step 7 changes no code, this run covers the PR as well.
 
 Done when every step's Verify, the full suite and the CI checks pass in your own run.
 
@@ -107,7 +107,7 @@ Read the project's workflow in AGENTS.md first. Most projects use a branch and a
 3. In T3 Code, call `delegate_task` with `role: "review"` and a task built from [references/review.md](references/review.md). Elsewhere, use the other provider's CLI in read-only mode when it is installed, else a fresh-context subagent, and say in the Report that the review was same-provider.
 4. When a project rule skips or narrows the review for this step, follow it and say so in the Report.
 5. Verify every finding the way `mig-review-findings` step 2 does, with the same classes: Confirmed, Refuted, Partial, Needs investigation, Out of scope.
-6. Fix the Confirmed findings and the valid part of the Partial ones. Run the tests that cover each fix, commit, then run the full suite and CI checks once on the final commit.
+6. Fix the Confirmed findings and the valid part of the Partial ones. Run focused tests that cover each fix, commit, then run the full suite and CI checks once on the final changed commit. Do not start a second review round for nits, declined findings, or comment-only edits.
 7. Needs investigation items stop the run for the user.
 
 ## 8. Open the PR
@@ -117,9 +117,9 @@ Read the project's workflow in AGENTS.md first. Most projects use a branch and a
 **With a PR:**
 
 1. Check for an existing PR with `gh pr list --head <branch>`.
-2. The body covers: the behaviour before and after, the evidence (commands and results), the review (reviewer model, each finding and its verdict), a `## Deploy notes` section (migrations, saying if any drop or rewrite data, new env vars, queue or scheduler restarts, cache clears, server steps, and the rollback), and `Closes #<n>` with one "closes" per issue.
+2. Write a title and opening paragraph that lead with the user problem and why the change matters, not an inventory of edited files or symbols. Then cover: the behaviour before and after, a Verification section with the commands and proof (`Tests kept: none` is fine when ephemeral proof covered the change without adding a permanent test), a `## Deploy notes` section (migrations, saying if any drop or rewrite data, new env vars, queue or scheduler restarts, cache clears, server steps, and the rollback), and `Closes #<n>` with one "closes" per issue. Keep reviewer model names in the thread Report, not the PR body.
 3. In T3 Code, `pull_request_create` pushes, opens and links the PR in one call. Elsewhere, push with `git push -u origin HEAD`, write the body to a file, and run `gh pr create --body-file <file>`.
-4. In T3 Code, call `watch_pull_request` and end the turn. Handle failing checks and new review comments with `mig-review-findings` as they arrive.
+4. In T3 Code, call `watch_pull_request` and end the turn. Handle failing checks and new review comments with `mig-review-findings` as they arrive. If the watcher stops with "could not read it", check `gh api rate_limit --jq .resources.graphql` and wait for `.resources.graphql.reset` instead of re-watching in a tight loop; never treat an incomplete read as green.
 
 Stop when the checks are green and every thread is resolved. Unwatch the PR, then report. Merging is the user's call, through `/mig-merge <n>`.
 

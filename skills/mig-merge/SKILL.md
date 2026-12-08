@@ -31,7 +31,7 @@ gh pr list --state open --json number,title,isDraft,baseRefName,reviewDecision,m
   --jq 'map({number,title,isDraft,baseRefName,reviewDecision,mergeStateStatus,checks:(.statusCheckRollup|map(.conclusion // .state // .status)|group_by(.)|map("\(.[0]):\(length)")|join(" "))})'
 ```
 
-Show a table (number, title, checks, review, mergeable) and ask "All of them, or which numbers?" with the host's question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex), so the thread shows it is waiting. Drafts never count as "all".
+Show a table (number, title, checks, review, mergeable) and ask "All of them, or which numbers?" with the host's question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_question` in Antigravity), so the thread shows it is waiting. Drafts never count as "all".
 
 ## 2. Read the Deploy section
 
@@ -62,12 +62,14 @@ Show the order as a numbered list, one line of reasoning per PR, then start.
 
   `pr-threads.sh` reads every page of threads and says `"complete": false` when anything was cut short. Treat an incomplete read as not green.
 
+  When a GraphQL call fails or the watcher stops with "could not read it", check `gh api rate_limit --jq .resources.graphql`. If `remaining` is near 0, wait for `.resources.graphql.reset` instead of re-watching in a tight loop. REST endpoints (`gh api repos/<owner>/<repo>/pulls/<n>`, `/commits/<sha>/check-runs`) can inspect state, but they omit commit statuses, `reviewDecision`, and review-thread resolution, so never clear the gate on a REST-only or incomplete read.
+
 Then:
 
 - Its base must be the default branch. A stacked PR gets retargeted by the cleanup after its base merges, and then needs green checks again.
 - `BEHIND`: `gh pr update-branch <n>`, then wait for checks.
 - `DIRTY`: merge the default branch into the PR branch, resolve, run the checks, push. Stop when a resolution is not obvious.
-- Checks pending: wait without polling. In T3 Code, call `watch_pull_request` and end the turn, and you are woken when something changes. Elsewhere, run `gh pr checks <n> --watch --fail-fast` as one command.
+- Checks pending: wait without polling. In T3 Code, call `watch_pull_request` with `until: "merged"` (since this skill acts on the PR itself) and end the turn; re-read the gate when woken. Elsewhere, run `gh pr checks <n> --watch --fail-fast` as one command.
 - Checks red: find the cause. Fix real failures on the PR branch. Rerun an infrastructure flake once with `gh run rerun <id> --failed`.
 - Unresolved threads, or review bodies and comments that ask for a change: run `mig-review-findings` on the PR and hand it what you just read, so it doesn't collect again. Items it leaves for the user stop the run.
 - A human review that requests changes stops the run.

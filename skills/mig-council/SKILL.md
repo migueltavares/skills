@@ -58,7 +58,7 @@ In Full mode on code, include the scores table in the thread reply:
 | GPT-6.2 Sol | 7/10 |
 ```
 
-Never put model names, scores, or AI attribution footers into PR descriptions or commits. Keep those in this thread only.
+PR descriptions and commits describe the change and the evidence for it. The scores and the panel's model names are part of the review, so they go in the thread reply.
 
 If you fix confirmed code bugs and want a re-check, run at most 2 rounds total with fresh `delegate_task` calls. Stop when only nits remain; never add helpers or tests just to chase a higher score.
 

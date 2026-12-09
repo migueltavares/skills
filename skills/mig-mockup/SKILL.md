@@ -57,9 +57,11 @@ Done when the script exits 0 and every screenshot looks right at both widths.
 
 ## 4. Get a choice
 
-Serve the folder where the user can open it. Use the address the user's own rules give for sharing local pages. Without one, bind to `127.0.0.1`. Pick a free port, run the server as a background task with the longest timeout the host allows, and tell the user when it will stop. Stop it with `fuser -k <port>/tcp`, never `pkill -f`, which can kill the agent's own shell. When the user's phone can't reach it, publish the index as an Artifact where the host has one.
+Publish the folder where the user can open it. Follow the user's own rules when they name a persistent preview hub or publish command. Otherwise pick a free port, bind to the address the user's rules give, or `127.0.0.1` when none is set, run the server as a background task with the longest timeout the host allows, and tell the user when it will stop. Stop a temporary server with `fuser -k <port>/tcp`, never `pkill -f`, which can kill the agent's own shell.
 
-Show the link to the index, a screenshot of each option at both widths, and one line on what each does best. Wait for the user to choose, combine or ask for changes.
+Verify every URL before sharing it. Confirm any required service or tunnel is running, and fetch the final index URL to verify HTTP 200. When a remote or tunnel check fails, report the error instead of printing a dead link, and fall back to another working address or an Artifact where the host has one.
+
+Show the verified link to the index, a screenshot of each option at both widths, and one line on what each does best. Wait for the user to choose, combine or ask for changes.
 
 When the run is unattended (the user is away, an overnight run), stop here. Never change app code before the user has chosen.
 

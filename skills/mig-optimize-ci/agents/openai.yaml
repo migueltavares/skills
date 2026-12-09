@@ -1,0 +1,6 @@
+interface:
+  display_name: "mig-optimize-ci"
+  short_description: "Cut CI time by removing tests with no signal"
+  default_prompt: "Use $mig-optimize-ci on this repo."
+policy:
+  allow_implicit_invocation: false

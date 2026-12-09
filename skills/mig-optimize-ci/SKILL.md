@@ -1,0 +1,122 @@
+---
+name: mig-optimize-ci
+description: Cut a project's CI time. Measures the PR checks, removes tests that give no signal, speeds up the rest and the CI setup, gets a council review and your approval of the list, then proves the gain with before and after CI runs. Use for /mig-optimize-ci, with an optional time budget such as "under 3 minutes".
+disable-model-invocation: true
+metadata:
+  credits:
+    - skill: mig-optimize-ci
+      author: Miguel Tavares
+      note: Written for this repo from the author's draft.
+---
+
+# mig-optimize-ci
+
+A test earns its CI time with **signal**: it fails when the code breaks in a way that matters, and no other test already catches that break. This skill measures the PR checks, removes the tests with no signal, speeds up the tests and CI steps that stay, and proves the gain with CI runs measured before and after the change.
+
+`<skill-dir>` below is this skill's absolute installed path.
+
+## 1. Scope
+
+Read the project's AGENTS.md, the CI workflow files, and the test runner config. Settle these before measuring:
+
+- **Budget.** The user's target, such as "PR checks under 3 minutes". With no target, the goal is every test and step with no signal, and the skill has no deletion quota.
+- **PR checks.** The workflows that run on `pull_request`, and the test command each one runs.
+- **Off limits.** Tests and steps the user wants kept, and checks a decision in AGENTS.md or a closed issue already settled.
+
+Branch from the default branch. Keep working files in `.ci-optimize/` at the repo root and add that folder to `.git/info/exclude`, so they never reach a commit.
+
+## 2. Measure the baseline
+
+- **CI.** For each PR workflow, run `bash <skill-dir>/scripts/ci-times.sh --workflow <file> --event pull_request --limit 20 > .ci-optimize/before-<workflow>.json`. It prints the median wall time, queue time and time per job, plus `reruns`, the count of runs that passed only on a later attempt. Rerun steps are the first place to look for flaky tests.
+- **Local.** Run the full suite once with a JUnit XML report (PHPUnit and Pest take `--log-junit`, pytest takes `--junitxml`, and Jest needs a JUnit reporter). Then run `python3 <skill-dir>/scripts/junit-summary.py <report.xml> --top 20`. Label these numbers as local, since a CI machine is slower or faster than this one.
+- **Coverage driver.** Check that the suite can write a Clover or Cobertura XML report. PHP needs pcov or Xdebug. When none is installed, say so: the deletions then need step 4's fallback.
+
+Done when every PR workflow has a baseline file, and the local test count, suite time and 20 slowest tests and files are recorded.
+
+## 3. Find the waste
+
+### CI setup
+
+These changes save time with no loss of signal. Check each one against the workflow files:
+
+- dependency and build caches, and whether their keys ever hit
+- a test runner that could run in parallel (`--parallel`, ParaTest, pytest-xdist, Jest workers) or a suite that could be split across matrix jobs
+- jobs that repeat the same install, build or test work
+- PR checks that run on docs-only changes, which a `paths` filter could skip
+- slow database or service setup: a container that starts on every job, or migrations that run per test when a transaction or a schema dump would do
+
+### Tests
+
+Give every test file one label, and individual tests a label where they differ from their file:
+
+- **Delete.** Its failures are already caught elsewhere, or it can't fail for a reason that matters. Cases: it repeats another test's assertions, tests the framework or a library rather than project code, only asserts that a mock was called with the arguments the test itself set up, checks constants, config values or plain getters, or covers code that no longer exists.
+- **Merge.** Several tests build the same expensive state to make one assertion each.
+- **Speed up.** It keeps its signal but wastes time: sleeps, real HTTP calls, real time instead of a frozen clock, heavy factories, a full migration per test.
+- **Keep.** Everything else, and always: auth and permissions, money, data deletion, migrations, and regression tests from a past bug fix (check `git log` and `git blame` for a fix commit or an issue link).
+
+A test that has never failed can still have signal. Its history alone puts it in no label.
+
+Split the test tree into slices of about 30 files, by directory. Give each slice to a read-only subagent on the `Discovery` model (Claude Haiku 5.5 by default). Look the model up in `mig-orchestrator` step 3's order: the project's `## Models`, then `~/.agents/mig/models.md`, then `mig-orchestrator/references/models.md`. Start all slices at once. Each brief holds the labels above, the slice's files, the slowest tests from step 2 that fall in the slice, and these terms: read and report only, with no edits, test runs or commits, and one line per candidate in the form `path:line | test | label | reason | duplicate of path:line`.
+
+Each subagent's list is a set of claims. Read every Delete and Merge candidate, and the code it tests, before it goes on the list. Drop the candidates whose reason doesn't hold.
+
+## 4. Prove each deletion
+
+Make a temporary worktree next to the repo, outside its folder so no test runner scans it: `git worktree add ../<repo>-ci-proof HEAD`. Install dependencies there the way CI does. In that worktree:
+
+1. Run the suite with a coverage report, saved as `.ci-optimize/coverage-before.xml` in the main checkout.
+2. Delete every Delete candidate.
+3. Run the suite with coverage again, saved as `.ci-optimize/coverage-after.xml`.
+4. Compare: `python3 <skill-dir>/scripts/coverage-diff.py .ci-optimize/coverage-before.xml .ci-optimize/coverage-after.xml`
+
+Both reports come from the same worktree, so their file paths match. Exit 0 proves the set: no line lost all its coverage. Each line the script prints belongs to one of the candidates. Find it by putting candidates back one file at a time, then move that test to Keep, or to Merge when one of its assertions belongs in a test that stays. Remove the worktree with `git worktree remove` when done.
+
+- **No coverage driver.** Only exact duplicates, read side by side, may stay as Delete. Mark the rest Keep, and mark the duplicates "unproven" on the list.
+- **Auth and money code.** Offer mutation testing on those files (Infection for PHP, Stryker for JavaScript, mutmut for Python) when the tool is installed or the user agrees to add it as a dev dependency. A mutation that survives only after the deletion puts the test back.
+
+## 5. Council
+
+Run `mig-council full` on the list. The snapshot is the baseline numbers, the coverage result, and the tables from step 6. Ask the panel for tests on the list that should stay, CI changes that could let a failure pass as green, and savings the list missed. Verify each answer as `mig-council` says.
+
+## 6. Agree the list
+
+Before any code change, show two short tables, easy to scan:
+
+- **Tests:** file, test or "whole file", label, one-line reason, seconds saved (local), council verdict.
+- **CI changes:** change, workflow, expected saving.
+
+Then give the totals: tests removed, local seconds saved, and the projected CI wall time, labelled as an estimate. Wait for the user's OK and apply their edits to the list.
+
+## 7. Apply
+
+Work in batches, one per area: deletions and merges by directory, then speed-ups, then CI changes. Commit each batch on its own, and run the tests that cover it. A test that goes red after a batch means the batch removed signal: put the test back and mark it Keep. Run the full suite once before pushing. Open the PR with the host's PR tool, or `gh pr create --body-file`.
+
+When the user gave a budget, add it to the `## Checks` section of AGENTS.md in the same PR, such as "PR checks stay under 3 minutes of CI wall time", so later audits and reviews read it.
+
+## 8. Measure again and show it
+
+Collect 3 green CI runs of the PR: the run the push started, plus `gh run rerun <id>` twice once it finishes. A run that changed a cache key starts cold, so note whether the first run had cache hits. Then run `ci-times.sh --workflow <file> --branch <pr-branch> --limit 3` for each PR workflow, and `junit-summary.py` on a new local report.
+
+The gain is the median wall time before divided by the median after, to one decimal place: `N×`. Report the measured number, even when it is 1.2×, and name the budget as met or missed.
+
+- **Chart in the thread.** Copy `<skill-dir>/references/chart.html` to `.ci-optimize/chart.html` and replace its `DATA` with the measured numbers. In T3 Code, pass the file to `html_preview`, then `html_render`. Elsewhere, give the file's absolute path.
+- **PR description.** Add a before and after table (wall time, queue time, each job, test count, `N×`) and this Mermaid chart, which GitHub renders:
+
+  ````markdown
+  ```mermaid
+  xychart-beta
+      title "CI wall time, median seconds"
+      x-axis ["Before", "After"]
+      y-axis "Seconds"
+      bar [600, 200]
+  ```
+  ````
+
+  Update the body with `gh pr edit <n> --body-file`. Model names and council scores stay in the thread.
+
+## Rules
+
+- A suite stays green through fixes to the code or the test. A test is deleted only by the proof in step 4.
+- Tests that need a database keep the database engine production runs. MySQL and MariaDB behaviour that SQLite hides (strict modes, key types, `TIMESTAMP` defaults) is signal.
+- Tests run only against the test database. In a Laravel repo without the test database guard, run `mig-laravel-guardrails` first.
+- Every number in the reply says where it came from: CI (median of how many runs) or local.

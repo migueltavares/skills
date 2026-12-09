@@ -8,7 +8,7 @@ Agent skills for Claude Code and Codex, built for repos where a merge to `main` 
 npx skills add migueltavares/skills
 ```
 
-Pick the skills when prompted. Install `mig-orchestrator`, `mig-council`, `mig-catch-up`, `mig-merge`, `mig-merged`, `mig-relay`, `mig-review-findings` and `mig-my-turn` together, since they call each other. Update later with `npx skills update`.
+Pick the skills when prompted. Install `mig-orchestrator`, `mig-council`, `mig-optimize-ci`, `mig-catch-up`, `mig-merge`, `mig-merged`, `mig-relay`, `mig-review-findings` and `mig-my-turn` together, since they call each other. Update later with `npx skills update`.
 
 Claude Code can also install them as a plugin, which turns on the database guard automatically:
 
@@ -29,7 +29,8 @@ Call a skill as `/mig-merge 12` in Claude Code, or `$mig-merge 12` in Codex.
 | [mig-review-findings](skills/mig-review-findings/SKILL.md) | `/mig-review-findings 12` | Checks each review finding against the code (PR comments, security review notices, another model's review), fixes the confirmed ones, and answers the rest. |
 | [mig-laravel-guardrails](skills/mig-laravel-guardrails/SKILL.md) | `/mig-laravel-guardrails` once | Blocks `migrate:fresh`, `db:wipe` and test runs that could reach a real database, in Claude Code and Codex. |
 | [mig-orchestrator](skills/mig-orchestrator/SKILL.md) | `/mig-orchestrator #42` | Checks the issue still holds, briefs cheaper models with contracts, judges their work from git, gets a review from another provider (Claude, OpenAI or Gemini), and opens the PR. |
-| [mig-council](skills/mig-council/SKILL.md) | `/mig-council`, or `/mig-council full` | Runs a read-only cross-provider review on a plan, audit, optimization or code change (one model by default, or a three-provider panel) and verifies every finding against the code. |
+| [mig-council](skills/mig-council/SKILL.md) | `/mig-council`, or `/mig-council full` | Runs a read-only cross-provider review on a plan, audit, optimization or code change (one model by default, or a panel of the other providers) and verifies every finding against the code. |
+| [mig-optimize-ci](skills/mig-optimize-ci/SKILL.md) | `/mig-optimize-ci`, or `/mig-optimize-ci under 3 minutes` | Measures the PR checks, removes tests with no signal after a coverage proof, speeds up the rest, gets a council review and your approval of the list, then proves the gain with before and after CI runs. |
 | [mig-catch-up](skills/mig-catch-up/SKILL.md) | `/mig-catch-up` | Re-enters an old or snoozed thread: checks if the goal still holds on the default branch, summarizes where it stands in 15 seconds, or cleanly drops obsolete work with approval. |
 | [mig-mode](skills/mig-mode/SKILL.md) | `/mig-mode setup` once | Writes the always-on working rules, and unslop, into global CLAUDE.md, Codex's AGENTS.md and Antigravity's GEMINI.md. |
 | [mig-mockup](skills/mig-mockup/SKILL.md) | `/mig-mockup pricing page` | Builds 2 or 3 HTML mockups next to the current page, checks them at desktop and phone widths with a bundled script, and records the chosen design before any app code changes. |

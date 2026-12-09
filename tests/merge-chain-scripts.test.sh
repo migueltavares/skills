@@ -66,7 +66,8 @@ chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH" FIX="$fix" WAIT_DEPLOY_INTERVAL=0
 
 reset() { rm -f "$fix"/polls-* "$fix"/delay-* "$fix/calls"; }
-wd() { bash "$wait_deploy" --sha abc --timeout 3 "$@" >"$tmp/out" 2>&1; echo $?; }
+SHA="0123456789abcdef0123456789abcdef01234567"
+wd() { bash "$wait_deploy" --sha "$SHA" --timeout 3 "$@" >"$tmp/out" 2>&1; echo $?; }
 
 # ---------- wait-deploy.sh ----------
 echo '[{"path":".github/workflows/deploy.yml","state":"active"},{"path":".github/workflows/ci.yml","state":"active"},{"path":".github/workflows/old.yml","state":"disabled_manually"}]' > "$fix/workflows.json"
@@ -106,10 +107,17 @@ check "watch ending mid-run exits 5" 5 "$(wd --workflow deploy.yml)"
 rm "$fix/status-11"
 
 reset; echo 0 > "$fix/watch-11.rc"; echo 0 > "$fix/delay-deploy.yml"
-bash "$wait_deploy" --sha abc --workflow deploy.yml --timeout 08 >"$tmp/out" 2>&1
+bash "$wait_deploy" --sha "$SHA" --workflow deploy.yml --timeout 08 >"$tmp/out" 2>&1
 check "timeout with a leading zero is decimal" 0 $?
-bash "$wait_deploy" --sha abc --workflow >"$tmp/out" 2>&1
+check "full SHA passed to gh run list" yes "$(has "--commit $SHA" "$fix/calls")"
+bash "$wait_deploy" --sha "$SHA" --workflow >"$tmp/out" 2>&1
 check "missing option value refused" 5 $?
+
+reset
+bash "$wait_deploy" --sha 0123456 --workflow deploy.yml >"$tmp/out" 2>&1
+check "short SHA exits 5" 5 $?
+check "short SHA explains 40-character requirement" yes "$(has '40-character')"
+check "short SHA makes no gh calls" no "$([ -f "$fix/calls" ] && echo yes || echo no)"
 
 # ---------- pr-threads.sh collect ----------
 cat > "$fix/pages.json" <<'EOF'

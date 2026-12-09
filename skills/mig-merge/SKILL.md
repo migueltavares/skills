@@ -85,21 +85,21 @@ The gate passes when, on the latest head commit, checks are green, every review 
 gh pr merge <n> --squash --match-head-commit <headRefOid>
 ```
 
-Both refuse the merge when someone pushed after the gate passed. With a merge queue or auto-merge, wait until GitHub reports `MERGED`.
+Both refuse the merge when someone pushed after the gate passed. With a merge queue or auto-merge, wait until GitHub reports `MERGED`. Read the full 40-character merge commit SHA with `gh pr view <n> --json mergeCommit --jq .mergeCommit.oid` when the merge response does not include it.
 
 **d. Deploy.** Follow the Deploy section and its `Starts:` line. With `Method: none`, or when the Deploy section says this PR's paths deploy nothing, go straight to cleanup.
 - GitHub Actions: start the run by hand first when `Starts:` says so. Then wait with the script next to this file, as one command:
 
   ```bash
-  bash <skill-dir>/scripts/wait-deploy.sh --sha <merge commit sha> --workflow <deploy workflow> [--after <CI workflow>] [--timeout <seconds>]
+  bash <skill-dir>/scripts/wait-deploy.sh --sha <full 40-char merge commit sha> --workflow <deploy workflow> [--after <CI workflow>] [--timeout <seconds>]
   ```
 
-  Pass `--after` when the deploy starts after CI; the script watches CI first and fails fast when it goes red. It prints `RUN <workflow> <id> <url>` as soon as a run exists. Exit 0 is deployed, 1 a failed deploy with the log tail, 2 a red CI, 3 no run in time, 4 a disabled or missing workflow. In T3 Code, run it in the background and wait with `t3_background_wait`.
+  Pass `--after` when the deploy starts after CI; the script watches CI first and fails fast when it goes red. It prints `RUN <workflow> <id> <url>` as soon as a run exists. Exit 0 is deployed, 1 a failed deploy with the log tail, 2 a red CI, 3 no run in time, 4 a disabled or missing workflow, 5 invalid arguments (such as a short SHA) or a `gh` failure. In T3 Code, run it in the background and wait with `t3_background_wait`.
 - Platform: run the status command from the Deploy section until it reports the merge commit as deployed.
 - Manual: hand the step to `mig-my-turn` when it is installed. Otherwise give the user one block, labeled with the machine ("On <server>"), holding the exact commands. Ask with the question tool for the output or "deployed", and check the reply before going on.
 - Then the health check, when the section names one.
 
-Never tell the user a deploy is running until you have a run id or the platform shows it. Exit 3 or 4 from the script: say so plainly and ask.
+Never tell the user a deploy is running until you have a run id or the platform shows it. On exit 3, check `gh run list --commit <full sha> --workflow <deploy workflow>` again or re-run the script with a longer `--timeout` (for example `1200`) before dispatching by hand, because GitHub Actions push events can arrive past 600 seconds and a manual dispatch plus a late push deploys twice. If still missing, or on exit 4, say so plainly and ask.
 
 A deploy the user postpones (they will run it later, or the script refuses to run now): run the cleanup for this PR anyway, list the deploy in the loose ends, and stop before the next PR.
 

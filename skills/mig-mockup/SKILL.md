@@ -34,7 +34,7 @@ Then look at what exists today. Screenshot every current page at 1440 and 390 in
 
 Build 2 or 3 options that differ in a real way (layout, hierarchy, density), not only in colour.
 
-- One self-contained HTML file per option: `mockups/<slug>/option-a.html`, `option-b.html`. Inline the CSS, and load fonts the way the real site does. Reuse the app's real class names and components where you can, so the port is a copy, not a rewrite.
+- One self-contained HTML file per option: `mockups/<slug>/option-a.html`, `option-b.html`. Inline the CSS, and load fonts the way the real site does. Reuse the app's real class names and components where you can, so the port is a copy, not a rewrite. For charts, prefer the app's charting library (such as Chart.js), inlined from the app's build or loaded from a pinned URL when online, instead of hand-drawn inline SVGs.
 - A `mockups/<slug>/index.html` with one row per page: a "Before" screenshot of the current page, then a square thumbnail of each option, each linking to the full page, plus one line on what sets each option apart.
 - Real copy in every language, with an EN | PT switch when the site has one. Portuguese copy goes through `mig-pt-pt`. Sample figures and names are invented. Never copy real customer or database data into a mockup.
 - Every assumption you made without asking shows on the mockup as a visible note, so the user can answer it while looking.

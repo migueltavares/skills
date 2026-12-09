@@ -2,8 +2,8 @@
 # Waits for the GitHub Actions deploy of one merge commit, for mig-merge.
 #
 # Usage:
-#   wait-deploy.sh --sha <merge sha> --workflow <deploy.yml> [--after <ci.yml>]
-#                  [--timeout <seconds>] [--repo <owner/repo>]
+#   wait-deploy.sh --sha <full 40-char merge sha> --workflow <deploy.yml>
+#                  [--after <ci.yml>] [--timeout <seconds>] [--repo <owner/repo>]
 #
 # --after names the workflow the deploy waits for (a workflow_run trigger). Its
 # run is watched first, so a red CI fails fast instead of waiting out the clock.
@@ -14,7 +14,7 @@
 #
 # Exit codes: 0 deployed, 1 the deploy failed (the failed log tail follows),
 # 2 the --after workflow failed, 3 no run appeared in time, 4 the workflow is
-# disabled or missing, 5 a gh call failed.
+# disabled or missing, 5 invalid arguments or a gh call failed.
 
 set -uo pipefail
 
@@ -38,6 +38,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 [ -n "$sha" ] && [ -n "$workflow" ] || die "--sha and --workflow are required"
+[[ "$sha" =~ ^[0-9a-fA-F]{40}$ ]] || die "--sha needs a full 40-character commit SHA (gh run list --commit ignores short SHAs)"
 [[ "$timeout" =~ ^[0-9]+$ ]] || die "--timeout takes seconds"
 timeout=$((10#$timeout))
 R=()

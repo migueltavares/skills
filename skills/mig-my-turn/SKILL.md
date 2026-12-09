@@ -59,6 +59,7 @@ Secrets never go through chat.
 - In T3 Code, call `request_secret`. For a shell command, use `delivery: "file"` and read it inside the command: `TOKEN="$(cat <file>)" <command>`.
 - On a machine the agent can't reach, give the user a hidden prompt: `read -rsp 'Token: ' TOKEN; echo`, the command that uses `$TOKEN`, then `unset TOKEN`.
 - For a value that belongs in a server's `.env`, name the variable and tell the user to add it with an editor on that machine. List variable names, never values.
+- Commands that send a credential print only the status code and selected body fields (`-w '%{http_code}'`, `jq`), never `-v`, `-i`, or raw request or response headers, because request traces expose credentials and some APIs echo `Authorization` back.
 
 ## SQL
 

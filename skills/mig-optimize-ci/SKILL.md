@@ -112,7 +112,7 @@ The gain is the median wall time before divided by the median after, to one deci
   ```
   ````
 
-  Update the body with `gh pr edit <n> --body-file`. Model names and council scores stay in the thread.
+  Update the body with `gh pr edit <n> --body-file`. The PR description covers the change and its measured numbers. The council's scores and model names are part of the review, so they go in the thread reply.
 
 ## Rules
 

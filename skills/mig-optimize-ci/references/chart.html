@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CI time before and after</title>
+<style>
+  :root {
+    --bg: var(--background, #ffffff); --fg: var(--foreground, #1c1f23);
+    --muted: var(--muted-foreground, #5f6670); --line: var(--border, #e3e6ea);
+    --before: #9aa3ad; --after: var(--chart-1, #2f6fde); --win: var(--success, #1a7f4b);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: var(--background, #15171a); --fg: var(--foreground, #e8eaed);
+      --muted: var(--muted-foreground, #9aa0a6); --line: var(--border, #2c3036);
+      --before: #6b737c; --after: var(--chart-1, #5b93f0); --win: var(--success, #3fbf7f);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: var(--background, #15171a); --fg: var(--foreground, #e8eaed);
+    --muted: var(--muted-foreground, #9aa0a6); --line: var(--border, #2c3036);
+    --before: #6b737c; --after: var(--chart-1, #5b93f0); --win: var(--success, #3fbf7f);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--fg);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 880px; margin: 0 auto; }
+  .headline { font-size: 56px; font-weight: 700; color: var(--win); line-height: 1; margin: 0; }
+  .sub { color: var(--muted); margin: 8px 0 24px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 28px; }
+  .tile { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .tile .label { color: var(--muted); font-size: 13px; }
+  .tile .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  .chart { position: relative; height: 320px; margin-bottom: 28px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="headline" id="speedup"></p>
+  <p class="sub" id="basis"></p>
+  <div class="tiles" id="tiles"></div>
+  <h2>Median time per CI job, in seconds</h2>
+  <div class="chart" id="jobs-box"><canvas id="jobs"></canvas></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
+        integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous"></script>
+<script>
+// Replace DATA with the measured numbers. "before" and "after" are ci-times.sh
+// output plus the test counts from junit-summary.py.
+const DATA = {
+  before: { runs: 20, wall_s: 600, queue_s: 10, tests: 900,
+            jobs: [{ name: "tests", median_s: 540 }, { name: "lint", median_s: 60 }] },
+  after:  { runs: 3, wall_s: 200, queue_s: 10, tests: 450,
+            jobs: [{ name: "tests", median_s: 170 }, { name: "lint", median_s: 30 }] }
+};
+
+const fmt = s => s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.round(s)}s`;
+const b = DATA.before, a = DATA.after;
+const speedup = b.wall_s / a.wall_s;
+document.getElementById("speedup").textContent = `${speedup.toFixed(1)}× faster`;
+document.getElementById("basis").textContent =
+  `Median CI wall time over ${b.runs} runs before and ${a.runs} runs after. Queue time is left out.`;
+
+const tiles = [
+  ["CI wall time", `${fmt(b.wall_s)} to ${fmt(a.wall_s)}`],
+  ["Time saved per run", fmt(b.wall_s - a.wall_s)],
+  ["Tests", `${b.tests} to ${a.tests}`],
+  ["Tests removed", String(b.tests - a.tests)]
+];
+document.getElementById("tiles").innerHTML = tiles.map(([l, v]) =>
+  `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div></div>`).join("");
+
+const names = [...new Set([...b.jobs, ...a.jobs].map(j => j.name))];
+const pick = (set, n) => (set.find(j => j.name === n) || { median_s: 0 }).median_s;
+document.getElementById("jobs-box").style.height = `${Math.max(160, names.length * 56 + 60)}px`;
+const css = getComputedStyle(document.documentElement);
+const color = v => css.getPropertyValue(v).trim();
+new Chart(document.getElementById("jobs"), {
+  type: "bar",
+  data: {
+    labels: names,
+    datasets: [
+      { label: "Before", data: names.map(n => pick(b.jobs, n)), backgroundColor: color("--before") },
+      { label: "After", data: names.map(n => pick(a.jobs, n)), backgroundColor: color("--after") }
+    ]
+  },
+  options: {
+    indexAxis: "y", maintainAspectRatio: false, animation: false,
+    plugins: { legend: { labels: { color: color("--fg") } },
+               tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmt(c.raw)}` } } },
+    scales: {
+      x: { ticks: { color: color("--muted") }, grid: { color: color("--line") } },
+      y: { ticks: { color: color("--fg") }, grid: { display: false } }
+    }
+  }
+});
+</script>
+</body>
+</html>

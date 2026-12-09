@@ -1,6 +1,6 @@
 ---
 name: mig-council
-description: Get an independent cross-provider review of a plan, audit, optimization or code change. Quick mode asks one model from another provider; full mode runs a three-provider panel. Use for /mig-council.
+description: Get an independent cross-provider review of a plan, audit, optimization or code change. Quick mode asks one model from another provider; full mode runs a panel of the other providers' flagship models. Use for /mig-council.
 disable-model-invocation: true
 metadata:
   credits:
@@ -17,7 +17,7 @@ A second opinion from another provider catches blind spots before you build or s
 ## Modes
 
 - **Quick (default).** One strong model from a provider other than this thread, picked from the `Review` row (using `mig-orchestrator` step 3's lookup order: project `## Models`, then `~/.agents/mig/models.md`, then `mig-orchestrator/references/models.md`). Use this for fast plan, audit, or performance cross-checks.
-- **Full (`/mig-council full` or when the user asks for a panel).** Three flagship models from three different providers at high effort, picked from the `Council` row in the same override order.
+- **Full (`/mig-council full` or when the user asks for a panel).** The flagship models from the `Council` row, at high effort, in the same override order. Leave out the member from this thread's provider, since this thread already gives that provider's view: an Opus thread asks Gemini 4 Neon and GPT-6.2 Sol. The panel runs with the members left, with no stand-in.
 
 In T3 Code, call `orchestrator_capabilities` once and resolve every target model. If a required provider or named model is unavailable, report it and ask instead of substituting another model.
 
@@ -54,7 +54,6 @@ In Full mode on code, include the scores table in the thread reply:
 ```markdown
 | Delegate | Round 1 |
 | --- | --- |
-| Claude Opus 5.5 | 8/10 |
 | Gemini 4 Neon | 8/10 |
 | GPT-6.2 Sol | 7/10 |
 ```

@@ -17,7 +17,7 @@ The project's `## Models` section and `~/.agents/mig/models.md` override this ta
 | Discovery | Read-only lookups: find files, map callers | Claude Haiku 5.5 | Gemini 3.8 Flash, thought_level low, then Claude Sonnet 5.5 |
 | Verify | Check review findings for `mig-review-findings` | Claude Sonnet 5.5, effort medium | GPT-6.2 Sol, reasoning medium |
 | Review | Independent review: a provider that didn't write that part of the diff | Gemini 4 Neon at high for code Claude or Sol wrote, Claude Opus 5.5 for code Gemini wrote. GPT-6.2 Sol at high is the second choice for code Claude or Gemini wrote | A fresh-context subagent on the same model, reported as same-provider |
-| Council | Full three-provider panel for `mig-council full` | Claude Opus 5.5 (effort high), Gemini 4 Neon (thought_level high), GPT-6.2 Sol (reasoningEffort high) | Report the missing provider or model and ask; never substitute silently |
+| Council | Panel for `mig-council full`, minus the member from the thread's own provider | Claude Opus 5.5 (effort high), Gemini 4 Neon (thought_level high), GPT-6.2 Sol (reasoningEffort high) | Report the missing provider or model and ask; never substitute silently |
 
 Sonnet implements by default because Sol at high was slow for little gain on these tasks. When Sol implements, it runs at medium.
 

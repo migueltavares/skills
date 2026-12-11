@@ -100,7 +100,7 @@ has_commit() { g cat-file -e "$1^{commit}" 2>/dev/null; }
 precious_ignored() {
     git -C "$1" status --porcelain --ignored=matching --untracked-files=normal 2>/dev/null \
         | sed -n 's/^!! //p' \
-        | grep -vE '^(vendor|node_modules|public/build|public/hot|bootstrap/cache|storage|coverage|dist|build|\.next|\.nuxt|\.turbo|\.cache|\.phpunit\.cache|\.playwright-mcp)(/|$)|^\.phpunit\.result\.cache$|^\.env(\.[A-Za-z0-9_.-]+)?$|\.log$' \
+        | grep -vE '^(vendor|node_modules|public/build|public/hot|public/(css|fonts|js)/filament|bootstrap/cache|storage|coverage|dist|build|\.next|\.nuxt|\.turbo|\.cache|\.phpunit\.cache|\.playwright-mcp)(/|$)|^\.phpunit\.result\.cache$|^\.env(\.[A-Za-z0-9_.-]+)?$|\.log$' \
         | head -3
 }
 

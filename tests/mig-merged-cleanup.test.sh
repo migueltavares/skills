@@ -56,7 +56,7 @@ export PATH="$tmp/bin:$PATH" FIX="$fix"
 git init -q --bare -b main "$tmp/origin.git"
 git clone -q "$tmp/origin.git" "$tmp/main" 2>/dev/null
 cd "$tmp/main"
-printf 'vendor/\n.env\nnotes.local\n' > .gitignore
+printf 'vendor/\n.env\nnotes.local\n/public/css/filament\n/public/fonts/filament\n/public/js/filament\n' > .gitignore
 git add .gitignore && git commit -q -m init
 git push -q origin main
 
@@ -79,6 +79,7 @@ wt() { git worktree add -q "$1" "$2"; }
 
 a=$(branch feat-a); pr 1 MERGED feat-a "$a"; wt "$tmp/wt a" feat-a
 mkdir -p "$tmp/wt a/vendor"; touch "$tmp/wt a/vendor/lib.php" "$tmp/wt a/.env"
+for kind in css fonts js; do mkdir -p "$tmp/wt a/public/$kind/filament"; touch "$tmp/wt a/public/$kind/filament/app.$kind"; done
 b=$(branch feat-b); pr 2 MERGED feat-b "$b"; wt "$tmp/wt-b" feat-b
 git -C "$tmp/wt-b" commit -q --allow-empty -m late
 c=$(branch feat-c); pr 3 MERGED feat-c "$c"; wt "$tmp/wt-c" feat-c
@@ -105,7 +106,7 @@ run() { (cd "$1" && shift && bash "$script" "$@") >"$tmp/out" 2>&1; echo $?; }
 local_has() { git -C "$tmp/main" show-ref -q --verify "refs/heads/$1" && echo yes || echo no; }
 remote_has() { [ -n "$(git -C "$tmp/main" ls-remote --heads origin "$1")" ] && echo yes || echo no; }
 
-# A plain merged PR: worktree, local and remote branch go. Dependencies and .env copies don't block it.
+# A plain merged PR: worktree, local and remote branch go. Dependencies, .env copies and Filament's published assets don't block it.
 check "merged PR exits 0" 0 "$(run "$tmp/main" 1)"
 check "worktree removed" no "$(exists "$tmp/wt a")"
 check "local branch deleted" no "$(local_has feat-a)"

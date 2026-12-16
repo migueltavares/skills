@@ -17,8 +17,8 @@
 #
 # Both read-only modes still fetch from origin. Run the script from any checkout
 # of the repo; it works in the main checkout. The worktree the caller's shell
-# runs in is detached, never removed: the caller removes it last, with the
-# command on the LAST line.
+# runs in is detached, never removed. LAST reminds the caller to verify both
+# paths and remove that checkout last. Never execute output as a command.
 #
 # A worktree holding untracked files, or ignored files beyond dependencies,
 # build output, caches and .env copies, is kept and reported.
@@ -112,10 +112,21 @@ open_prs_on() {
 
 # gh and git must point at the same repository, or the PR checks prove nothing
 # about the branches being deleted.
-gh_repo=$(ghm repo view --json nameWithOwner --jq .nameWithOwner) || die "gh repo view failed"
-for url in "$(g remote get-url origin)" "$(g remote get-url --push origin)"; do
+repo=$(ghm repo view --json nameWithOwner,url) || die "gh repo view failed"
+gh_repo=$(jq -er .nameWithOwner <<<"$repo") || die "missing repository name"
+repo_url=$(jq -er '.url | select(type == "string" and startswith("https://"))' <<<"$repo") || die "missing repository URL"
+repo_host=${repo_url#https://}
+repo_host=${repo_host%%/*}
+for url in "$(g remote get-url origin)" "$(g remote get-url --push --all origin)"; do
+    [[ "$url" != *$'\n'* ]] || die "multiple origin push targets"
+    case "$url" in
+        git@*:*) host=${url#git@}; host=${host%%:*} ;;
+        https://*|http://*|ssh://*) host=${url#*://}; host=${host%%/*}; host=${host##*@} ;;
+        *) die "cannot verify origin host" ;;
+    esac
+    [ "${host,,}" = "${repo_host,,}" ] || die "origin host differs from gh"
     slug=$(sed -E 's#^(git@[^:]+:|ssh://[^/]+/|https?://[^/]+/)##; s#\.git$##' <<<"$url")
-    [ "${slug,,}" = "${gh_repo,,}" ] || die "gh uses $gh_repo but origin is $url. Run gh repo set-default, or fix origin."
+    [ "${slug,,}" = "${gh_repo,,}" ] || die "gh uses $gh_repo but origin differs. Run gh repo set-default, or fix origin."
 done
 
 g fetch -q --prune origin || die "git fetch origin failed in $main"
@@ -191,7 +202,14 @@ for n in "${prs[@]}"; do
     fork=$(jq -r .isCrossRepository <<<"$pr")
 
     if [ "$state" = "MERGED" ]; then
-        :
+        # Never pass a supplied URL or an issue number from prose to gh.
+        issues=$(jq -r --arg prefix "$repo_url/issues/" '
+            .closingIssuesReferences |
+            if type != "array" then error("missing closing references") else .[] |
+                if (.number | type == "number" and (tostring | test("^[1-9][0-9]*$")))
+                   and .url == ($prefix + (.number | tostring))
+                then .number else "unverified" end
+            end' <<<"$pr") || { stop "cannot verify issue references for #$n"; continue; }
     elif [ "$state" = "CLOSED" ] && $allow_closed; then
         :
     else
@@ -304,22 +322,21 @@ for n in "${prs[@]}"; do
         fi
     fi
 
-    # Issues the PR closes, named by URL so a cross-repo reference stays exact.
-    # Only merged PRs deliver or close referenced issues.
     if [ "$state" = "MERGED" ]; then
-        while read -r url; do
-            [ -n "$url" ] || continue
-            if ! st=$(ghm issue view "$url" --json state | jq -r .state); then
-                stop "gh issue view $url failed"; continue
+        while read -r i; do
+            [ -n "$i" ] || continue
+            if [ "$i" = unverified ]; then
+                flag "ISSUE PR #$n has an external or inconsistent issue reference"
+                continue
             fi
-            [ "$st" = "OPEN" ] && flag "ISSUE $url is still open: close it if #$n delivered it, else comment what is left"
-        done < <(jq -r '.closingIssuesReferences[].url' <<<"$pr")
-        # "Closes part of #N" also closes #N, but only on a merge into the default branch.
-        if [ "$base" = "$default" ]; then
-            for i in $(jq -r .body <<<"$pr" | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) part of #[0-9]+' | grep -oE '[0-9]+$' | sort -u); do
-                st=$(ghm issue view "$i" --json state | jq -r .state) || { stop "gh issue view $i failed"; continue; }
-                [ "$st" = "CLOSED" ] && flag "PARTIAL #$i was closed by \"part of\" wording in #$n. Reopen it with a comment if work is left"
-            done
+            url="$repo_url/issues/$i"
+            st=$(ghm issue view "$i" --json state,url | jq -er --arg url "$url" '
+                select(.url == $url) | .state | select(. == "OPEN" or . == "CLOSED")') \
+                || { stop "cannot verify issue #$i for PR #$n"; continue; }
+            [ "$st" = "OPEN" ] && flag "ISSUE $url is still open after PR #$n"
+        done <<<"$issues"
+        if [ "$base" = "$default" ] && jq -e '.body | test("part of #[0-9]+"; "i")' <<<"$pr" >/dev/null; then
+            flag "PARTIAL PR #$n mentions partial work. Check delivery and issue history."
         fi
     fi
 done

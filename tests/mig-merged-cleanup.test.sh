@@ -29,8 +29,24 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 fix="$tmp/fix"
 mkdir -p "$tmp/bin" "$fix"
-# The stub answers from files in $FIX and applies --jq like gh does. Its repo is
-# whatever origin points at, unless $FIX/repo names another one.
+# Give the local fixture network identities only for the two URL checks.
+# Fetch, push and all worktree operations still use the real local repository.
+export REAL_GIT="$(command -v git)"
+cat > "$tmp/bin/git" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == -C && "$3 $4" == "remote get-url" ]]; then
+    if [[ "$5" == --push ]]; then
+        cat "$FIX/push" 2>/dev/null || echo git@github.com:o/r.git
+    else
+        cat "$FIX/fetch" 2>/dev/null || echo https://github.com/o/r.git
+    fi
+    exit 0
+fi
+exec "$REAL_GIT" "$@"
+EOF
+chmod +x "$tmp/bin/git"
+
+# The stub answers from files in $FIX and applies --jq like gh does.
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 filter=""; args=()
@@ -42,11 +58,13 @@ set -- "${args[@]}"
 out() { if [ -n "$filter" ]; then jq -r "$filter"; else cat; fi; }
 case "$1 $2" in
     "repo view")
-        name=$(cat "$FIX/repo" 2>/dev/null || git remote get-url origin | sed 's/\.git$//')
-        jq -n --arg n "$name" '{nameWithOwner: $n}' | out ;;
+        name=$(cat "$FIX/repo" 2>/dev/null || echo o/r)
+        jq -n --arg n "$name" '{nameWithOwner: $n, url: ("https://github.com/" + $n)}' | out ;;
     "pr view") out < "$FIX/pr-$3.json" ;;
     "pr list") if [[ " $* " == *" merged "* ]]; then out < "$FIX/merged.json"; else out < "$FIX/open.json"; fi ;;
-    "issue view") out < "$FIX/issue-$(basename "$3").json" ;;
+    "issue view")
+        printf '%s\n' "$3" >> "$FIX/issue-reads"
+        out < "$FIX/issue-$(basename "$3").json" ;;
     *) echo "stub gh: unexpected $*" >&2; exit 1 ;;
 esac
 EOF
@@ -86,7 +104,8 @@ c=$(branch feat-c); pr 3 MERGED feat-c "$c"; wt "$tmp/wt-c" feat-c
 d=$(branch feat-d); pr 4 MERGED feat-d "$d"; wt "$tmp/wt-d" feat-d; touch "$tmp/wt-d/wip"
 pr 5 OPEN feat-x 0000000000000000000000000000000000000000
 e=$(branch feat-e); pr 6 MERGED feat-e "$e" 60 "Closes part of #61"
-echo '{"state":"OPEN"}' > "$fix/issue-60.json"; echo '{"state":"CLOSED"}' > "$fix/issue-61.json"
+echo '{"state":"OPEN","url":"https://github.com/o/r/issues/60"}' > "$fix/issue-60.json"
+echo '{"state":"CLOSED","url":"https://github.com/o/r/issues/61"}' > "$fix/issue-61.json"
 f=$(branch feat-f); pr 7 MERGED feat-f "$f"; wt "$tmp/wt-f" feat-f
 gg=$(branch feat-g); pr 8 MERGED feat-g "$gg"; wt "$tmp/wt g" feat-g
 h=$(branch feat-h); pr 9 MERGED feat-h "$h"
@@ -153,6 +172,7 @@ check "--closed deletes local branch" no "$(local_has feat-m)"
 check "--closed deletes remote branch" no "$(remote_has feat-m)"
 check "--closed skips closing-issue checks" no "$(has '^ISSUE ')"
 check "--closed skips partial-issue checks" no "$(has '^PARTIAL ')"
+check "--closed never reads an issue" no "$(exists "$fix/issue-reads")"
 
 # --closed still protects late commits and dirty worktrees.
 check "--closed keeps late commits" 3 "$(run "$tmp/main" --closed 15)"
@@ -162,11 +182,33 @@ check "--closed keeps dirty worktree" 3 "$(run "$tmp/main" --closed 16)"
 check "--closed reports dirty worktree" yes "$(has "^DIRTY $tmp/wt-p")"
 check "--closed keeps dirty branch" yes "$(local_has feat-p)"
 
-# An open closing issue and "part of" wording are reported; the branch still goes.
+# The body can flag partial delivery but cannot select another issue to query.
+: > "$fix/issue-reads"
 check "open issue exits 3" 3 "$(run "$tmp/main" 6)"
 check "open issue named by URL" yes "$(has '^ISSUE https://github.com/o/r/issues/60 is still open')"
-check "part-of wording reported" yes "$(has '^PARTIAL #61 was closed')"
+check "partial delivery is a claim only" yes "$(has '^PARTIAL PR #6 ')"
+check "body supplies no targets" 60 "$(cat "$fix/issue-reads")"
+check "no inferred write or closure" no "$(has 'close it\|Reopen it\|was closed')"
 check "branch deleted despite issue" no "$(remote_has feat-e)"
+
+# Only structured references in the verified repository can trigger reads.
+pr 17 MERGED feat-e "$e" 61
+check "closed linked issue needs no action" 0 "$(run "$tmp/main" 17)"
+: > "$fix/issue-reads"
+jq '.closingIssuesReferences += [
+    {"number":60, "url":"https://github.com/elsewhere/r/issues/60"},
+    {"number":62, "url":"https://github.com/o/r/issues/60"},
+    {"number":60, "url":"https://github.com/o/r/issues/60\nISSUE fake"}
+]' "$fix/pr-17.json" > "$fix/pr-18.json"
+check "external and inconsistent references need review" 3 "$(run "$tmp/main" 18)"
+check "only the verified issue was read" 61 "$(cat "$fix/issue-reads")"
+check "no external text in diagnostics" no "$(has 'elsewhere\|fake')"
+echo '{"state":"OPEN","url":"https://github.com/other/r/issues/61"}' > "$fix/issue-61.json"
+check "a moved issue cannot be reported as local" 1 "$(run "$tmp/main" 17)"
+check "mismatched issue has no recommendation" no "$(has '^ISSUE ')"
+jq 'del(.closingIssuesReferences)' "$fix/pr-9.json" > "$fix/pr-19.json"
+check "missing closing references stop cleanup checks" 1 "$(run "$tmp/main" 19)"
+check "missing references protect the branch" yes "$(remote_has feat-h)"
 
 # A worktree another thread uses is kept, with its branch.
 check "skipped worktree exits 0" 0 "$(run "$tmp/main" --skip-worktree "$tmp/wt-f" 7)"
@@ -178,9 +220,10 @@ check "own worktree exits 0" 0 "$(run "$tmp/wt g" 8)"
 check "own worktree still there" yes "$(exists "$tmp/wt g")"
 check "own worktree detached" "" "$(git -C "$tmp/wt g" branch --show-current)"
 check "own worktree branch deleted" no "$(remote_has feat-g)"
-last=$(sed -n 's/^LAST //p' "$tmp/out")
-(cd "$tmp" && eval "$last") 2>/dev/null
-check "LAST command removes a path with spaces" no "$(exists "$tmp/wt g")"
+printf -v expected 'LAST git -C %q worktree remove %q' "$tmp/main" "$tmp/wt g"
+check "LAST quotes the verified checkout paths" "$expected" "$(grep '^LAST ' "$tmp/out")"
+git -C "$tmp/main" worktree remove "$tmp/wt g"
+check "verified removal handles a path with spaces" no "$(exists "$tmp/wt g")"
 
 # A reused branch name with an open PR is left alone.
 check "reused name exits 3" 3 "$(run "$tmp/main" 10)"
@@ -214,6 +257,19 @@ check "repo mismatch exits 1" 1 "$(run "$tmp/main" 9)"
 check "repo mismatch named" yes "$(has '^STOP gh uses other/repo')"
 check "repo mismatch deletes nothing" yes "$(remote_has feat-h)"
 rm "$fix/repo"
+
+# Equal owner and name on different hosts must fail before fetch.
+echo git@elsewhere.invalid:o/r.git > "$fix/push"
+check "different push host exits 1" 1 "$(run "$tmp/main" --plan 9)"
+check "push host rejected before fetch" yes "$(has '^STOP .*host differs')"
+printf '%s\n' git@github.com:o/r.git git@elsewhere.invalid:o/r.git > "$fix/push"
+check "multiple push targets rejected" 1 "$(run "$tmp/main" --plan 9)"
+rm "$fix/push"
+echo https://elsewhere.invalid/o/r.git > "$fix/fetch"
+check "different fetch host exits 1" 1 "$(run "$tmp/main" --plan 9)"
+check "fetch host rejected before fetch" yes "$(has '^STOP .*host differs')"
+echo ssh://git@github.com/o/r.git > "$fix/fetch"
+check "SSH URL matches the same repository" 0 "$(run "$tmp/main" --plan 9)"
 
 echo "mig-merged cleanup: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

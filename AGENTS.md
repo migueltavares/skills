@@ -8,6 +8,7 @@ Public agent skills for Claude Code and Codex. Each skill lives in `skills/mig-<
 - `skills/mig-<name>/agents/openai.yaml` is the Codex metadata. A skill that only runs when called sets `disable-model-invocation: true` in SKILL.md and `policy.allow_implicit_invocation: false` here.
 - `references/` and `scripts/` exist only when a skill needs them. Steps that differ by host go in `references/claude.md` and `references/agents.md`.
 - A new skill is listed in `.claude-plugin/plugin.json` and in the README table.
+- When a skill gains a required helper or a conditional call, update [chains.json](skills/mig-skills-evolution/references/chains.json). Check each affected path before release.
 
 ## Writing
 
@@ -35,3 +36,4 @@ Branch from `main`, open a PR, and squash-merge it with `/mig-merge`. Nothing is
 
 - Trigger: merge to `main`.
 - Method: none. Merging publishes the skills to anyone who runs `npx skills update`.
+- When the user also authorizes installation for a skills release, reconcile the changed skills and their required helpers on every approved host immediately after merge. Use the merged revision's [update procedure](skills/mig-skills-evolution/references/update.md) with a frozen copy of its scripts and a fresh inventory. Include new names and missing links. Report any holds separately from the merge result. Merge permission alone never changes installations.

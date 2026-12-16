@@ -1,0 +1,40 @@
+{
+  "mig-merge": {
+    "always": ["mig-merged", "mig-merged/scripts/cleanup.sh"],
+    "actions": ["mig-merge/scripts/wait-deploy.sh"],
+    "fallback": ["mig-review-findings", "mig-review-findings/scripts/pr-threads.sh"],
+    "review": ["mig-review-findings"],
+    "manual": ["mig-my-turn"],
+    "relay": ["mig-relay"]
+  },
+  "mig-review-findings": {
+    "fallback": ["mig-review-findings/scripts/pr-threads.sh"],
+    "delegation": ["mig-orchestrator/references/models.md"]
+  },
+  "mig-catch-up": {
+    "always": ["mig-orchestrator"],
+    "drop": ["mig-merged", "mig-merged/scripts/cleanup.sh"]
+  },
+  "mig-merged": {"relay": ["mig-relay"]},
+  "mig-relay": {"delegation": ["mig-orchestrator"]},
+  "mig-orchestrator": {
+    "always": ["mig-orchestrator/references/brief.md", "mig-orchestrator/references/models.md", "mig-orchestrator/references/review.md", "mig-review-findings"],
+    "stateful": ["mig-verify-flow"],
+    "relay": ["mig-relay"]
+  },
+  "mig-council": {
+    "always": ["mig-orchestrator/references/models.md", "mig-review-findings"],
+    "code": ["mig-orchestrator/references/review.md"]
+  },
+  "mig-optimize-ci": {
+    "always": ["mig-council", "mig-optimize-ci/scripts/ci-times.sh", "mig-optimize-ci/scripts/coverage-diff.py", "mig-optimize-ci/scripts/junit-summary.py"],
+    "laravel": ["mig-laravel-guardrails"]
+  },
+  "mig-audit-codebase": {"relay": ["mig-relay"], "laravel": ["mig-laravel-guardrails"]},
+  "mig-mode": {"always": ["unslop", "mig-mode/scripts/setup.sh"]},
+  "mig-laravel-guardrails": {"always": ["mig-laravel-guardrails/scripts/install-global.sh", "mig-laravel-guardrails/scripts/laravel-db-guard.sh"]},
+  "mig-skills-evolution": {
+    "always": ["mig-skills-evolution/scripts/inventory.py", "mig-skills-evolution/scripts/update.py", "mig-skills-evolution/scripts/report.py"],
+    "monthly": ["mig-council"]
+  }
+}

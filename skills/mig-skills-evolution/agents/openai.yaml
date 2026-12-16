@@ -1,0 +1,6 @@
+interface:
+  display_name: "mig-skills-evolution"
+  short_description: "Check weekly usage or review skills each month"
+  default_prompt: "Use $mig-skills-evolution weekly to check updates, verify host links and report recent usage."
+policy:
+  allow_implicit_invocation: false

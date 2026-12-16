@@ -8,7 +8,9 @@ Agent skills for Claude Code and Codex, built for repos where a merge to `main` 
 npx skills add migueltavares/skills
 ```
 
-Pick the skills when prompted. Install `mig-orchestrator`, `mig-council`, `mig-optimize-ci`, `mig-catch-up`, `mig-merge`, `mig-merged`, `mig-relay`, `mig-review-findings` and `mig-my-turn` together, since they call each other. Update later with `npx skills update`.
+Pick the skills when prompted. Install `mig-orchestrator`, `mig-council`, `mig-optimize-ci`, `mig-catch-up`, `mig-merge`, `mig-merged`, `mig-relay`, `mig-review-findings` and `mig-my-turn` together, since they call each other.
+
+For a manual review of updates, run `/mig-skills-evolution weekly`. It checks your current files and rehearses approved changes before applying them. The update helper needs Python 3.9 or later, Node with npx and an existing shared global installation. Other layouts can still run the inventory and get a report. Monthly reviews also use the council, orchestrator and review instructions.
 
 Claude Code can also install them as a plugin, which turns on the database guard automatically:
 
@@ -40,6 +42,7 @@ Call a skill as `/mig-merge 12` in Claude Code, or `$mig-merge 12` in Codex.
 | [mig-pt-pt](skills/mig-pt-pt/SKILL.md) | loads for any Portuguese text | Writes and reviews European Portuguese: vocabulary, grammar, formats and AI tells, with a per-project glossary and a script that flags Brazilian forms. |
 | [mig-seo-audit](skills/mig-seo-audit/SKILL.md) | `/mig-seo-audit https://example.pt` | Audits a public site and sets up SEO, AI search, analytics with consent, Cloudflare, Search Console and the contact form. |
 | [mig-memory-evolution](skills/mig-memory-evolution/SKILL.md) | `/mig-memory-evolution` | Finds rules repeated across project memories and gives each one home: a skill, the global rules, a hook or a checklist. |
+| [mig-skills-evolution](skills/mig-skills-evolution/SKILL.md) | `/mig-skills-evolution weekly` or `monthly` | Checks installations and usage, then writes a private HTML report. Monthly reviews compare upstream changes and ask the full council. Both modes run by hand. |
 
 How they chain:
 

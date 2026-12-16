@@ -7,10 +7,10 @@ metadata:
       author: Matt Pocock
       url: https://github.com/mattpocock/skills/tree/main/skills/productivity/handoff
       license: MIT
-    - skill: tackle-task
+    - skill: tackle-task, delegate-plan
       author: gtapps
-      url: https://github.com/gtapps/skills/blob/main/skills/tackle-task/SKILL.md
-      note: Premise check adapted with the author's permission.
+      url: https://github.com/gtapps/skills
+      note: Premise and starting commit checks adapted with the author's permission.
     - skill: safe-pause
       author: Mayank
       url: https://github.com/mayank-io/mstack/tree/main/plugins/dev/skills/safe-pause
@@ -36,13 +36,14 @@ When none of these gives an order, propose one, show it, and on the user's OK wr
 
 ## 2. Check the next item
 
-Take the first item not done. Cross-check with `gh issue view <n>` and recently merged PRs, since the plan file may lag behind.
+Take the first unfinished item. Honour the requested base. Otherwise use `origin/<default branch>` for independent work, or the required local ref for stacked or unpublished work. Without a remote, use the local default branch. Refresh remote refs. Record the selected ref and full commit with `git rev-parse --verify <ref>^{commit}`. Stop if the base is unavailable or needs uncommitted changes.
 
-Before writing its prompt, try to prove it is no longer needed:
-- Read the issue and open the files and symbols it names.
-- Read `git log` and the merged PRs since the issue was written. Earlier work often fixes part of it.
+Try to prove the item is no longer needed.
 
-Reach one verdict, citing the files you read or the commands you ran, and check against the commit the next thread will actually start from (`origin/<default branch>` for independent work, or the required local commit for dependent or stacked work; never cite `origin/<default branch>` while reading files from an unmerged branch). Record that short SHA (`git rev-parse --short <base>`):
+- Read the issue, including comments. Record the issue URL, state and revision. Use the SHA-256 of `gh issue view <url> --json title,body,state,updatedAt,comments` on a complete read. For a plan, record the path and blob ID at the base. Include both when both define the task.
+- Read the named files and symbols at that commit with `git show <sha>:<path>`. Check its history and related open and merged PRs. A closed issue or unmerged PR alone proves no outcome.
+
+Cite the evidence for one verdict.
 - **Still needed** as written.
 - **Needed, scope changed**: say what changed.
 - **Already done**: show the evidence, suggest closing the issue, and move to the next item.
@@ -53,11 +54,14 @@ Reach one verdict, citing the files you read or the commands you ran, and check 
 One fenced `text` block of about 40 lines or fewer, shaped like this:
 
 ```text
-<Project>: <stack line, e.g. Laravel 12, Filament 4, PHP 8.3, Pest>. Repo: <path>.
+<Project>: <stack line>. Repo: <repository identity>. Work in the assigned checkout.
+Base: <actual ref> at <full commit>. PR target: <branch if applicable>.
+Revision: <issue URL, state and SHA-256 of gh issue view <url> --json title,body,state,updatedAt,comments> | <plan path and blob ID when applicable>.
+Before edits, refresh the base and compare the task revision. Check the starting HEAD equals the full commit. On drift, repeat the claim check. Preserve local changes and stop on an unexplained mismatch.
 Read first: AGENTS.md, <plan file>, issue #<N>.
 Last step: <PR #, one or two lines on what changed that this step builds on>.
 Task: #<N> <title>. <Required behaviour, including any scope change from the check>.
-Checked: <verdict> at <short sha of origin/default branch>. Evidence: <path:line or command>.
+Checked: <verdict>. Evidence: <path:line or command at the base>.
 Where: <files and symbols as path:line>.
 Done when: <observable behaviour>, and <the project's check commands> are green.
 Stop and ask if: <a named file or symbol is missing> / <the fix needs changes outside this scope> / <an unrelated test goes red>.
@@ -67,7 +71,7 @@ After this: <the remaining order, short>.
 Start with #<N>.
 ```
 
-Write the Workflow line from the project's AGENTS.md. Leave out "Run it with mig-orchestrator" when that skill isn't installed or the project's instructions say to implement directly. When AGENTS.md says nothing about the workflow, use the default: "Branch <name> from origin/<default branch>. Open a PR with "Closes #<N>" (one "closes" per issue). Never push to <default branch>." A project that commits straight to the default branch gets that instead, never the branch and PR wording.
+Write Workflow from AGENTS.md and the user's permissions. Omit `mig-orchestrator` when unavailable or when the project directs you to implement yourself. By default, start the task branch at the recorded commit and target the corresponding branch in the PR. Include one "Closes #<N>" per completed issue. Keep direct pushes to the default branch off unless the project requires them. Launch permission alone grants no permission to publish.
 
 Carry only the last step. History lives in the plan file, which the next thread updates. Every path and command in the prompt must exist, and no secret goes in it.
 
@@ -81,12 +85,14 @@ Keep "Lessons that apply" short. A lesson that has already appeared in three pro
 4. Send a push notification when the host has one (`PushNotification` in Claude Code): "<project>: next prompt ready, #<N>".
 5. Ask with the host's question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_question` in Antigravity): "Open the next thread? Reply go." When any loose end says "fix now", ask instead: "Reply go to fix the loose ends marked fix now and open the next thread."
 
-On "go", fix the loose ends marked "fix now" first. Then, in T3 Code, open a thread in the same project with `t3_thread_launch`:
-- the prompt as its first message, and a short title such as `#<N> <title>`;
-- `modelSelection` set to the model and effort from item 2;
-- the same workspace strategy as this thread: a new worktree when `t3_worktree_status` shows this thread runs in one.
+On "go", fix the agreed loose ends. Refresh the base, issue, plan and related PRs before launch. On any change, repeat step 2 and update the prompt. Confirm any changed scope with the user. Stop if the check is incomplete.
 
-After verifying the launch succeeded, run any pending `LAST` worktree removal command last (as `mig-merged` describes). When no loose ends remain, any PR watch is unwatched, and the user authorized settling or launched the handoff, settle this thread with `t3_thread_organize`.
+In T3 Code, use `t3_thread_launch` in the same project with the prompt, a short title, the chosen `modelSelection` and a stable `clientRequestId` for retries of this launch.
+
+- When `t3_worktree_status` shows this thread uses a worktree, launch a new one. Set `workspaceStrategy.type` to `worktree` and `baseRef` to the recorded ref. Set `startFromOrigin` to true for the remote base and false for a local base. Never substitute the default branch for a dependency.
+- Keep a root checkout only if its HEAD matches and the work can proceed there safely. Otherwise use a new worktree where allowed. If the host cannot honour the base, leave the prompt ready to paste and report the blocker.
+
+Verify the new thread with `t3_thread_read` and confirm `git -C <new checkout> rev-parse HEAD` matches the checked commit. On failure or uncertainty, keep the current worktree and thread. Run any pending `LAST` removal from `mig-merged` as the final shell command. When no loose ends remain, any PR watch is unwatched, and the user authorized settling or launched the handoff, settle this thread with `t3_thread_organize`.
 
 Outside T3 Code, the prompt is ready to paste.
 

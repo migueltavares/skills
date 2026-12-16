@@ -195,6 +195,12 @@ check "cobertura gained coverage exits 0" 0 "$(cd_ "$tmp/cob-lost.xml" "$tmp/cob
 check "bad arguments exit 2" 2 "$(cd_ "$tmp/cob-before.xml")"
 echo 'not xml' > "$tmp/bad.xml"
 check "unreadable report exits 2" 2 "$(cd_ "$tmp/bad.xml" "$tmp/cob-before.xml")"
+echo '<coverage/>' > "$tmp/empty.xml"
+check "empty reports are inconclusive" 2 "$(cd_ "$tmp/empty.xml" "$tmp/empty.xml")"
+check "unsupported XML rejected" 2 "$(cd_ "$tmp/junit.xml" "$tmp/cob-before.xml")"
+sed 's/hits="[0-9]"/hits="0"/g' "$tmp/cob-before.xml" > "$tmp/no-hits.xml"
+check "no covered baseline lines" 2 "$(cd_ "$tmp/no-hits.xml" "$tmp/cob-before.xml")"
+check "all coverage lost" 1 "$(cd_ "$tmp/cob-before.xml" "$tmp/no-hits.xml")"
 
 echo "optimize-ci scripts: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -35,6 +35,7 @@
     "./skills/mig-pt-pt",
     "./skills/mig-relay",
     "./skills/mig-review-findings",
-    "./skills/mig-seo-audit"
+    "./skills/mig-seo-audit",
+    "./skills/mig-verify-flow"
   ]
 }

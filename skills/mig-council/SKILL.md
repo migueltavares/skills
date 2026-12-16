@@ -8,6 +8,10 @@ metadata:
       author: Theo Browne
       url: https://github.com/t3dotgg/tstack/blob/main/skills/council/SKILL.md
       license: MIT
+    - skill: sol-loop
+      author: Theo Browne
+      url: https://github.com/t3dotgg/tstack/blob/main/skills/sol-loop/SKILL.md
+      license: MIT
 ---
 
 # mig-council
@@ -17,15 +21,15 @@ A second opinion from another provider catches blind spots before you build or s
 ## Modes
 
 - **Quick (default).** One strong model from a provider other than this thread, picked from the `Review` row (using `mig-orchestrator` step 3's lookup order: project `## Models`, then `~/.agents/mig/models.md`, then `mig-orchestrator/references/models.md`). Use this for fast plan, audit, or performance cross-checks.
-- **Full (`/mig-council full` or when the user asks for a panel).** The flagship models from the `Council` row, at high effort, in the same override order. Leave out the member from this thread's provider, since this thread already gives that provider's view: an Opus thread asks Gemini 4 Neon and GPT-6.2 Sol. The panel runs with the members left, with no stand-in.
+- **Full (`/mig-council full` or when the user asks for a panel).** Use the `Council` row at high effort in the same override order. Exclude the current provider, even if another provider also lists its models. The parent supplies that perspective.
 
-In T3 Code, call `orchestrator_capabilities` once and resolve every target model. If a required provider or named model is unavailable, report it and ask instead of substituting another model.
+Report which row and source won. In T3 Code, use the thread's one `orchestrator_capabilities` result to check each target, provider and effort option. If a required provider or named model is unavailable, report it and ask before proceeding. Never substitute silently.
 
 ## 1. Pin the snapshot
 
 Give every delegate the exact same snapshot:
 
-- **Code change.** Fix known issues first and run covering checks so delegates review the real candidate, not known bugs. Record the base commit (`git merge-base HEAD origin/<base>`) and changed paths. Never edit scoped files while any delegate is still reviewing the same checkout.
+- **Code change.** Fix known issues first and run covering checks. Record the actual base commit, reviewed HEAD and changed paths. For a working tree review, include the staged and unstaged diffs and the contents of scoped new files. Never edit scoped files while any delegate is still reviewing the same checkout.
 - **Plan, audit, or optimization.** State the goal, constraints, current proposal, and the exact files and symbols it rests on.
 
 ## 2. Delegate read-only in parallel
@@ -54,12 +58,12 @@ In Full mode on code, include the scores table in the thread reply:
 ```markdown
 | Delegate | Round 1 |
 | --- | --- |
-| Gemini 4 Neon | 8/10 |
-| GPT-6.2 Sol | 7/10 |
+| <first model> | <score> |
+| <second model> | <score> |
 ```
 
 PR descriptions and commits describe the change and the evidence for it. The scores and the panel's model names are part of the review, so they go in the thread reply.
 
-If you fix confirmed code bugs and want a re-check, run at most 2 rounds total with fresh `delegate_task` calls. Stop when only nits remain; never add helpers or tests just to chase a higher score.
+For a re-check after a behavior change or unresolved blocker, use fresh `delegate_task` calls. Give each reviewer the original goal, the diff since the reviewed snapshot and the open finding IDs with their dispositions and evidence. Ask them to verify the changes and remaining risks, including affected callers. Stop after two rounds or when only nits remain. Report outstanding objections even at the limit. A round limit gives no approval.
 
 When open design decisions remain, ask the user in one batch with the host's question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_question` in Antigravity), listing alternatives, trade-offs, and a recommendation.

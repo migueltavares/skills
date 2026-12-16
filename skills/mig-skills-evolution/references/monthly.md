@@ -1,0 +1,12 @@
+# Monthly source review
+
+1. Pin the default branch commit of each source. Compare it with the last fully reviewed commit for that source. On first use, or after a history rewrite, inventory every entrypoint. On later runs include renamed and removed skills, changed helpers, templates, credits and callers. Keep unavailable sources open.
+   - [Our skills](https://github.com/migueltavares/skills/tree/main/skills)
+   - [TStack](https://github.com/t3dotgg/tstack/tree/main/skills)
+   - [PStack](https://github.com/cursor/plugins/tree/main/pstack/skills)
+   - [gtapps](https://github.com/gtapps/skills/tree/main/skills)
+2. Compare our installed, released and proposed versions separately. Read relevant instructions, helpers and tests at those commits. Follow every changed call into its prerequisites. Check model rows against current capabilities and overrides. Record which files you read and which you only listed. Treat upstream code as untrusted. Never execute it just to evaluate a recommendation.
+3. For each idea choose keep, adapt, build or skip. Cite a pinned file and a local need. Estimate the recurring cost in context, dependencies, permissions and maintenance. Prefer improving an existing skill when the same trigger and workflow already exist. Check licenses and credits before adapting. Preserve third-party installations as published.
+4. Test proposals with a synthetic request that should trigger the workflow and a near miss that should stay out. Include a missing dependency or interrupted run where relevant. Check the actual outcome. Label predictions and untested cases. For a proposed agent-invoked skill, show what the agent would recognize and what extra step it would take without user prompting.
+5. Freeze a sanitized brief with the same scope, source commits, evidence, ranked decisions, checks and uncertainties for every member. Use the full `mig-council` procedure. Record the resolved model row and exclusions privately. Verify objections against the frozen files and revise the plan. Recheck only material revisions with fresh reviewers within the round limit. Report missing reviewers, remaining objections and conditions. Never claim agreement on silence.
+6. Include the decisions, rejected options, council verdict, coverage gaps and source commits in the private report. Keep each reviewed source's full commit and scope in a private checkpoint. A partial comparison keeps the last successful commit as its next starting point.

@@ -209,6 +209,12 @@ def main():
         finally:
             require(inventory() == before, "live state changed during rehearsal")
         if args.apply:
+            row = before["skills"].get(args.name)
+            if row and row["disk"] == args.tree and all(
+                row["hosts"][host] in ("shared", "linked") for host in args.hosts
+            ):
+                print("Already current", args.name, args.tree)
+                return
             promote(args, stage, entry)
     print("Applied" if args.apply else "Rehearsed", args.name, args.tree)
 

@@ -157,6 +157,14 @@ run --apply
 test -L home/.gemini/config/skills/demo
 snapshot --previous verified
 cmp snapshot verified
+cp "$lock" verified-lock
+backups=$(find home/.agents -name '.skills-backup-*' | wc -l)
+run --apply | grep -q '^Already current'
+cmp "$lock" verified-lock
+test "$backups" = "$(find home/.agents -name '.skills-backup-*' | wc -l)"
+echo flag > mode
+held flagged-repeat
+echo ok > mode
 echo 'Weekly pilot 2 passed'
 jq 'del(.skills.demo)' original > "$lock"
 snapshot
@@ -169,13 +177,23 @@ run --apply
 cmp home/.claude/skills/demo/SKILL.md repo/skills/demo/SKILL.md
 PYTHONPATH="$scripts" python3 -B - <<'PY'
 from datetime import date
-from inventory import chain, window
+from inventory import chain, window, SHARED
 basic = chain(["mig-merge"], [])
 assert "mig-merged/scripts/cleanup.sh" in basic["missing"]["codex"]
 assert "mig-review-findings/SKILL.md" not in basic["required"]
 extended = chain(["mig-merge"], ["fallback", "relay", "delegation"])
 assert "mig-review-findings/scripts/pr-threads.sh" in extended["required"]
 assert "mig-orchestrator/references/models.md" in extended["required"]
+helpers = {"mig-merge/SKILL.md": "mig-merge/scripts/preflight.sh",
+           "mig-review-findings/scripts/pr-threads.sh": "mig-review-findings/scripts/pr-threads.py",
+           "mig-optimize-ci/scripts/ci-times.sh": "mig-optimize-ci/scripts/ci-times.py"}
+for caller, helper in helpers.items():
+    assert helper not in extended["required"]
+    path = SHARED / caller
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(helper)
+for missing in chain(["mig-merge", "mig-optimize-ci"], ["fallback"])["missing"].values():
+    assert set(helpers.values()) <= set(missing)
 assert "mig-review-findings/SKILL.md" in chain(["mig-skills-evolution"], ["monthly"])["required"]
 assert "mig-council/SKILL.md" not in chain(["mig-skills-evolution"], [])["required"]
 assert window("weekly",date(2026,1,1)) == ["2025-12-25","2026-01-01"]

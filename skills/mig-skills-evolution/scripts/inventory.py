@@ -143,6 +143,20 @@ def chain(roots, conditions):
         for condition, requirements in rules.get(item, {}).items():
             if condition == "always" or condition in conditions:
                 pending.extend(requirements)
+    # Older releases implement these commands inline. A newer wrapper on any
+    # host makes its companion file part of the release to check on all hosts.
+    for caller, helper in (
+        ("mig-merge/SKILL.md", "mig-merge/scripts/preflight.sh"),
+        ("mig-review-findings/scripts/pr-threads.sh", "mig-review-findings/scripts/pr-threads.py"),
+        ("mig-optimize-ci/scripts/ci-times.sh", "mig-optimize-ci/scripts/ci-times.py"),
+    ):
+        if caller not in paths:
+            continue
+        for root in HOSTS.values():
+            path = root / caller
+            if path.is_file() and os.access(path, os.R_OK) and Path(helper).name.encode() in path.read_bytes():
+                paths.add(helper)
+                break
     files = sorted(path for path in paths if "/" in path)
     return {"required": files, "missing": {
         host: [f for f in files if not (root / f).is_file() or not os.access(root / f, os.R_OK)]

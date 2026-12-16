@@ -10,7 +10,7 @@ from datetime import date
 from html import escape
 from pathlib import Path
 
-from inventory import NAME
+from inventory import HOSTS, NAME
 
 SECTIONS = {"decisions": "Decisions", "sources": "Sources", "council": "Council verdict",
             "coverage": "Evidence and gaps"}
@@ -85,7 +85,7 @@ def observe(lines, period, names, public):
 
 def aggregate(snapshot, lines):
     period = window(snapshot)
-    names, public, statuses = set(), {}, Counter()
+    names, public, statuses, placements = set(), {}, Counter(), {}
     for name, info in sorted(snapshot["skills"].items()):
         state = info["status"]
         if not re.fullmatch(NAME, name) or state not in STATUSES:
@@ -94,7 +94,13 @@ def aggregate(snapshot, lines):
         statuses[state] += 1
         if name.startswith("mig-") and info.get("source") == "migueltavares/skills":
             public[name] = state
-    return dict(window=period, statuses=statuses, skills=public,
+            placements[name] = {}
+            for host in HOSTS:
+                loc = info.get("hosts", {}).get(host, "unknown")
+                if loc not in ("shared", "linked", "missing", "separate", "unexpected-link", "unknown"):
+                    raise ValueError
+                placements[name][host] = loc
+    return dict(window=period, statuses=statuses, skills=public, hosts=placements,
                 unclassified=number(snapshot.get("unclassified", 0)),
                 usage=observe(lines, period, names, public))
 
@@ -156,12 +162,14 @@ def render(data, notes, previous):
     headers = ["Skill", "Inventory"]
     if usage:
         headers += ["Commands", "Command threads", "Skill events", "Reads", "Tool or read threads", "Any threads"]
-    rows = []
+    rows, host_rows = [], []
     for name, state in data["skills"].items():
         cells = f"<th scope=row>{name}</th><td>{state}</td>"
         if usage:
             cells += "".join(f"<td>{value}</td>" for value in usage["skills"][name].values())
         rows.append(f"<tr>{cells}</tr>")
+        locations = "".join(f"<td>{data['hosts'][name][host]}</td>" for host in HOSTS)
+        host_rows.append(f"<tr><th scope=row>{name}</th>{locations}</tr>")
     return f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -177,6 +185,9 @@ Reads can include research. Partial history and clipped text can hide activity.<
 <p>The table covers mig-* skills from migueltavares/skills in the current window.</p>
 <div><table><thead><tr>{''.join(f'<th scope=col>{h}</th>' for h in headers)}</tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div></section>
+<section><h2>Host files at baseline</h2><p>Paths and links alone cannot confirm discovery in a fresh session.</p>
+<div><table><thead><tr><th>Skill</th><th>Codex</th><th>Claude Code</th><th>Antigravity</th></tr></thead>
+<tbody>{''.join(host_rows)}</tbody></table></div></section>
 {blocks.get('sources', '')}{blocks.get('council', '')}</main></html>"""
 
 

@@ -13,7 +13,8 @@ from pathlib import Path
 work = tempfile.TemporaryDirectory()
 root = Path(work.name)
 snapshot, report, notes, prior = [root / name for name in ("snapshot", "out", "notes", "prior")]
-skill = {"source": "migueltavares/skills", "status": "tracked", "ref": "private-ref"}
+skill = {"source": "migueltavares/skills", "status": "tracked", "ref": "private-ref",
+         "hosts": {"codex": "shared", "claude-code": "linked", "antigravity": "missing"}}
 snapshot.write_text(json.dumps({
     "window": ["2026-03-01", "2026-03-08"], "unclassified": 1,
     "skills": {"mig-a": skill, "mig-b": {**skill, "status": "differs-from-lock"},
@@ -37,6 +38,8 @@ def run(*options, data="", fails=False):
 
 empty, html = run()
 assert empty["usage"] is None and "Usage unavailable" in html
+assert empty["hosts"]["mig-a"]["antigravity"] == "missing"
+assert "<td>shared</td><td>linked</td><td>missing</td>" in html
 run(fails=True)  # Existing output is never overwritten.
 assert report.read_text() == html
 report.unlink()

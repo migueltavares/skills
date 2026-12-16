@@ -15,7 +15,7 @@ Use the frozen baseline. For each public GitHub source, resolve the default bran
 
 Start at the changed entrypoints. Add one `--chain <name>` per caller and `--need <condition>` per active path to the inventory command. For example, `--chain mig-merge --need fallback --need relay` checks the cleanup, non-T3 review and handoff files. Inspect `chain.missing` on each intended host. The default checks this skill and adds the council in monthly mode.
 
-Compare [chains.json](chains.json) with the actual references at the release commit. Follow changed scripts and conditional paths recursively. Record the caller, condition, dependency and host. Check that the README and plugin list include every new entrypoint. These cases are easy to miss.
+Compare [chains.json](chains.json) with the actual references at the release commit. Follow changed scripts and conditional paths recursively. Visit each dependency once and report cycles. Record the caller, condition, dependency and host. Check that the README and plugin list include every new entrypoint. These cases are easy to miss.
 
 | Caller | Check |
 | --- | --- |

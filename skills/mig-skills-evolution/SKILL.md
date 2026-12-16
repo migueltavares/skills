@@ -33,15 +33,22 @@ Read the project's AGENTS.md. Confirm the scope, configured hosts and any limits
 Use a new private directory outside the checkout. Copy this skill there before an update can replace its own instructions. Keep the same copy through the whole run. Set `skill` to the resolved trusted skill directory and `mode` to the chosen mode.
 
 ```bash
+set -eu
 umask 077
 state="${XDG_STATE_HOME:-$HOME/.local/state}/mig-skills-evolution"
 mkdir -p "$state"
 run=$(mktemp -d "$state/$mode.XXXXXXXX")
+mkdir "$state/active"
+printf '%s\n' "${run##*/}" > "$state/active/owner"
 cp -R "$skill"/{SKILL.md,scripts,references} "$run/"
-python3 -B "$run/scripts/inventory.py" "$mode" > "$run/snapshot.json"
+previous=()
+if [ -f "$state/verified.json" ]; then previous=(--previous "$state/verified.json"); fi
+python3 -B "$run/scripts/inventory.py" "$mode" "${previous[@]}" > "$run/snapshot.json"
 ```
 
-On later runs add `--previous "$state/verified.json"` to the inventory command. Preserve the first snapshot. Check its dates, CLI pin, lock digest, sources, installed trees and host links. Record plugin owners, project and custom skills, active host overrides and the required chains separately. Never include machine paths, private names or lock contents in the report.
+Use Bash. If the active directory already exists, stop before writes. Reconcile an interrupted run before clearing a stale lock. On every exit remove only your own owner file and empty lock directory after checking the run ID.
+
+Preserve the first snapshot. Check its dates, CLI pin, lock digest, sources, installed trees and host links. Record plugin owners, project and custom skills, active host overrides and the required chains separately. Never include machine paths, private names or lock contents in the report.
 
 ## 2. Update and verify before counting usage
 
@@ -59,6 +66,6 @@ For monthly runs also follow [the source review](references/monthly.md). Weekly 
 
 ## 4. Finish
 
-Render the private HTML and aggregate counts with the reporting guide. Put decisions first. Name the evidence, installations changed, holds, remaining work and who can resolve it. Check the report for private data. Return the local file. Publish only where the user expressly authorized this report.
+Render the private HTML and aggregate counts with the reporting guide. Put decisions first. Name the evidence, installations changed, holds, remaining work and who can resolve it. Check the report for private data. Return the local file. Publish only where the user expressly authorized this report. Verify the direct page and listing after publishing.
 
 Keep only aggregate history and technical checkpoints outside the repo. Store the last complete report per mode and the last successful commit per reviewed source. Advance each checkpoint only after its own checks pass. An incomplete read or interrupted run never replaces known good evidence. Leave implementation, publication of skills, merges and schedules to separate user instructions.

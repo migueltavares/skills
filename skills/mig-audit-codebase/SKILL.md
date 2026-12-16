@@ -7,14 +7,14 @@ metadata:
       author: Matt Pocock
       url: https://github.com/mattpocock/skills/tree/main/skills/engineering
       license: MIT
-    - skill: blast-radius
+    - skill: blast-radius, maintain-verification-skill
       author: poteto
-      url: https://github.com/cursor/plugins/blob/main/pstack/skills/blast-radius/SKILL.md
+      url: https://github.com/cursor/plugins/tree/main/pstack/skills
       license: MIT
-    - skill: review-findings
+    - skill: review-findings, open-pr
       author: gtapps
-      url: https://github.com/gtapps/skills/blob/main/skills/review-findings/SKILL.md
-      note: Finding verification adapted with the author's permission.
+      url: https://github.com/gtapps/skills
+      note: Finding verification and PR reuse adapted with the author's permission.
 ---
 
 # mig-audit-codebase
@@ -37,7 +37,7 @@ Before judging anything, list: routes and who can reach each, authentication and
 
 ## 3. Audit by lens
 
-Run each lens as a read-only subagent in parallel when the host has them, each with the map from step 2. Otherwise go lens by lens.
+Assign each lens to a read-only reviewer with the map from step 2 and the same checkout revision. Run them in parallel when available. Otherwise go lens by lens. Require the areas checked, evidence and gaps even when the reviewer found nothing.
 
 - **Security**: authorization on every route and action, access to other users' records, mass assignment, validation, uploads, injection, output escaping, secrets in the repo or logs, sessions, rate limits, admin panel access.
 - **Data safety**: backups and whether a restore was ever tested, migrations that drop or rewrite data, deletes without scoping, audit trails where the business needs them.
@@ -45,6 +45,8 @@ Run each lens as a read-only subagent in parallel when the host has them, each w
 - **Reliability**: a test suite that gates deploys, failed-job handling, error reporting, scheduler health, dependency and runtime versions that are out of support.
 
 For Laravel apps, also go through [references/laravel.md](references/laravel.md).
+
+Match each assignment to a report at the audited revision. Recheck missing, partial or stale areas yourself or reassign them. If coverage remains incomplete, name the gaps in the report and mark the audit partial. Combine duplicate findings by cause and affected behaviour, retaining all evidence.
 
 ## 4. Verify every finding
 
@@ -63,7 +65,9 @@ Show one table: severity, finding, evidence, proposed fix, whether the fix needs
 
 ## 6. File the issues
 
-One issue per finding, with `gh issue create --body-file`. Each body has the problem, the evidence, the proposed fix, how to verify it, and "Blocked by #N" where one fix depends on another. Label with severity when the repo has labels for it.
+Before each authorized write or retry, check existing issues and PRs in the target repository for the same cause and affected behaviour. Reuse an open match. For closed work, verify the outcome against the audited revision. Stop on ambiguous matches or a decision to leave it closed. After an uncertain write, confirm the result before retrying.
+
+Create only missing issues with `gh issue create --body-file`. Each body has the problem, redacted evidence, proposed fix, verification and "Blocked by #N" where one fix depends on another. Label with severity when the repo has labels for it. Record the verified issue numbers for the work order.
 
 ## 7. Write the work order
 
@@ -77,4 +81,4 @@ Write `docs/handoff/<YYYY-MM-DD>-audit.md`, ordered by these rules:
 
 In a Laravel repo without the test database guard, the first item adds it with `mig-laravel-guardrails`.
 
-Commit the work order on its own branch and open a docs PR for it, so it reaches the default branch before the first fix. Then hand over the first item with `mig-relay`.
+With permission, commit the work order on its own branch and open one docs PR. Check for an existing order and matching PR before publishing or retrying. Reuse their paths and links, and preserve human edits. Hand over the first item with `mig-relay` once the order is on the intended base.

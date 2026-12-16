@@ -23,7 +23,7 @@ Running `/mig-catch-up` authorizes read-only inspection only. It does not author
 ## 1. Inspect live state
 
 1. Run `git fetch --prune origin` and `git status --short`. Treat uncommitted edits as user-owned; never discard or stash them.
-2. Check the current branch, any PR for it (`pull_request_read` in T3 Code, or `gh pr view`), linked issues, live CI status, and unresolved review threads.
+2. Check the branch, its PR and linked issues. Read the target and head commits, merge state, checks and all unresolved threads. Use `pull_request_read` in T3 Code or `gh pr view` and the review thread API elsewhere. Check `gh pr view <n> --json reviewDecision` separately. Match results to the current head. Flag missing, stale or incomplete reads.
 3. Record the base branch and `git merge-base HEAD origin/<base>` so you can inspect what changed on the base since this branch diverged.
 
 ## 2. Check if the work still holds
@@ -37,7 +37,8 @@ Run the premise check from `mig-orchestrator` step 1 against `origin/<default br
 
 A clean merge does not prove the implementation still fits. Reach one verdict:
 
-- **Already done**: merged, closed, or superseded on the default branch. Recommend dropping.
+- **Already done** requires evidence on the intended branch. Cite the merged change or replacement and show where it meets the goal today. Distinguish a merge into a stack from delivery to the default branch. Report deployment only with separate evidence.
+- **Obsolete** requires a decision or a change that removed the need. Cite it and recommend dropping. A closed issue or closed unmerged PR alone proves neither delivery nor obsolescence. Check why it closed and what remains.
 - **Rework**: the goal still holds, but base changes make the current implementation the wrong shape. Describe the smallest credible rewrite before touching the branch.
 - **Still needed** or **Scope changed**: the goal and shape still hold (note any scope shift). Recommend continuing.
 - **Blocked**: name the exact blocker.
@@ -47,7 +48,7 @@ A clean merge does not prove the implementation still fits. Reach one verdict:
 Always report first, in plain language without commit logs or diff play-by-play:
 
 - **What this is:** one sentence on the goal and why it still matters (or why it no longer does).
-- **Where it's at:** PR/issue link, verdict, branch and dirty-worktree state, and live CI/review state.
+- **Where it stands.** Give the PR or issue link, verdict, branch and local edits. Report readiness at the current head, including any failing or pending checks, merge conflicts, review blockers or missing evidence.
 - **What's left:** 1 to 3 bullets on real blockers or remaining work.
 - **Next step:** one concrete recommendation (continue, rework, or drop), asked with the host's question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_question` in Antigravity) when an action needs approval.
 
@@ -57,7 +58,7 @@ History stays forward-only: merge `origin/<base>` (`git merge origin/<base>`), n
 
 - If the active worktree has uncommitted user edits, leave them untouched and stop before merging unless the user asks how to handle them.
 - Resolve clear conflicts against the newer base invariants; stop and reconsider `Rework` if a conflict reveals a design clash.
-- Run focused checks for the touched area, push with a plain `git push`, and hand off to `mig-review-findings` or `/mig-merge` as needed.
+- Run focused checks for the touched area. Before an authorized push to a PR branch, verify the PR is still open at the inspected remote head. If it closed, merged or moved, reassess before publishing. Use a plain `git push` and refresh readiness before handing off to `mig-review-findings` or `/mig-merge`.
 
 ## 4B. Drop (only after explicit user confirmation)
 

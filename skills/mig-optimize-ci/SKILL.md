@@ -27,11 +27,28 @@ Branch from the default branch. Keep working files in `.ci-optimize/` at the rep
 
 ## 2. Measure the baseline
 
-- **CI.** For each PR workflow, run `bash <skill-dir>/scripts/ci-times.sh --workflow <file> --event pull_request --limit 20 > .ci-optimize/before-<workflow>.json`. It prints the median wall time, queue time and time per job, plus `reruns`, the count of runs that passed only on a later attempt. Rerun steps are the first place to look for flaky tests.
-- **Local.** Run the full suite once with a JUnit XML report (PHPUnit and Pest take `--log-junit`, pytest takes `--junitxml`, and Jest needs a JUnit reporter). Then run `python3 <skill-dir>/scripts/junit-summary.py <report.xml> --top 20`. Label these numbers as local, since a CI machine is slower or faster than this one.
+- **History.** For each PR workflow, run `bash <skill-dir>/scripts/ci-times.sh --workflow <file> --event pull_request --limit 20 > .ci-optimize/history-<workflow>.json`. Use the latest successful attempts to find slow jobs and candidate run IDs. `reruns` counts attempts above one. Check why each ran again before calling a test flaky. History can mix commits and work, so it cannot establish a gain.
+- **CI baseline.** Record the full pre-change commit and collect comparable samples as below. Keep the report in `.ci-optimize/before-<workflow>.json`.
+- **Local.** Time the full suite once with a JUnit XML report (PHPUnit and Pest take `--log-junit`, pytest takes `--junitxml`, and Jest needs a JUnit reporter). Then run `python3 <skill-dir>/scripts/junit-summary.py <report.xml> --top 20`. Its `time_s` sums test durations. Record local elapsed time separately, especially with parallel workers.
 - **Coverage driver.** Check that the suite can write a Clover or Cobertura XML report. PHP needs pcov or Xdebug. When none is installed, say so: the deletions then need step 4's fallback.
 
-Done when every PR workflow has a baseline file, and the local test count, suite time and 20 slowest tests and files are recorded.
+### Comparable CI samples
+
+For each workflow and revision, list the expected job names, including every matrix entry, from the workflow and runner config. Check the actual test steps and counts against this list and the planned work. A green job can skip the suite.
+
+Collect at least three successful full attempts for that commit. With permission to rerun CI, use `gh run rerun <id>` after the previous attempt finishes. Record each run ID and attempt number. Note failures, partial reruns and warmups separately. Check each attempt's logs for cache hits. Group `warm`, `cold` and `off` separately. Leave mixed or unknown cache states out and explain why. The script checks the supplied labels, so record the evidence for each one.
+
+Pass the numeric workflow ID, full commit SHA and one `--expect-job` per expected job. This example uses three warm attempts of one run.
+
+```bash
+bash <skill-dir>/scripts/ci-times.sh --workflow <id> --event pull_request --commit <sha> \
+  --expect-job tests --expect-job lint \
+  --sample 42:1:warm --sample 42:2:warm --sample 42:3:warm
+```
+
+Wall time spans the first job start through the last job finish. First-job lag starts at the attempt's `startedAt` and ends at the first job start. Missing or invalid attempt starts leave lag unknown. Queue time stays unknown.
+
+Record a measured baseline or an inconclusive result with the missing evidence per workflow. Record local test count, elapsed time and the 20 slowest tests and files.
 
 ## 3. Find the waste
 
@@ -95,12 +112,14 @@ When the user gave a budget, add it to the `## Checks` section of AGENTS.md in t
 
 ## 8. Measure again and show it
 
-Collect 3 green CI runs of the PR: the run the push started, plus `gh run rerun <id>` twice once it finishes. A run that changed a cache key starts cold, so note whether the first run had cache hits. Then run `ci-times.sh --workflow <file> --branch <pr-branch> --limit 3` for each PR workflow, and `junit-summary.py` on a new local report.
+Repeat step 2's comparable samples for the exact PR head. Save `.ci-optimize/after-<workflow>.json` and run `junit-summary.py` on a fresh local report. Check that the head still matches. Compare the same workflow, event, runner class and cache state. Explain every change in jobs, test counts and assertions against the approved list.
 
-The gain is the median wall time before divided by the median after, to one decimal place: `N×`. Report the measured number, even when it is 1.2×, and name the budget as met or missed.
+If either report lacks `status: measured`, work differs unexpectedly or evidence is missing, report **inconclusive** with the reason. Omit the gain, budget verdict and charts.
+
+For comparable samples, report attempt counts, medians and ranges on both sides. If the ranges overlap, report the variation without claiming a speedup. Otherwise divide median wall time before by median wall time after to one decimal place. Name the job or step that explains the change and compare the measured time with the budget.
 
 - **Chart in the thread.** Copy `<skill-dir>/references/chart.html` to `.ci-optimize/chart.html` and replace its `DATA` with the measured numbers. In T3 Code, pass the file to `html_preview`, then `html_render`. Elsewhere, give the file's absolute path.
-- **PR description.** Add a before and after table (wall time, queue time, each job, test count, `N×`) and this Mermaid chart, which GitHub renders:
+- **PR description.** Include cache state, attempt counts, wall and job medians and ranges, first-job lag if known, test counts and the supported gain. Replace the sample bars with the measured medians.
 
   ````markdown
   ```mermaid

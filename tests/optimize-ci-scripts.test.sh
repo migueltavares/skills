@@ -26,57 +26,114 @@ has() { grep -q -- "$1" "${2:-$tmp/out}" 2>/dev/null && echo yes || echo no; }
 
 fix="$tmp/fix"
 mkdir -p "$tmp/bin" "$fix"
-# The stub answers "run list" from runs.json and "run view <id>" from jobs-<id>.json.
+# Require the exact attempt for every lookup, even for the historical sample.
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >> "$FIX/calls"
 case "$1 $2" in
     "run list") cat "$FIX/runs.json" ;;
-    "run view") [ -f "$FIX/jobs-$3.json" ] && cat "$FIX/jobs-$3.json" || exit 1 ;;
-    *) echo "stub gh: unexpected $*" >&2; exit 1 ;;
+    "run view") [ "$4" = "--attempt" ] && cat "$FIX/view-$3-$5.json" 2>/dev/null || exit 1 ;;
+    *) exit 1 ;;
 esac
 EOF
 chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH" FIX="$fix"
 
-job() { printf '{"name":"%s","conclusion":"%s","startedAt":"%s","completedAt":"%s"}' "$@"; }
 ct() { bash "$dir/ci-times.sh" "$@" >"$tmp/out" 2>&1; echo $?; }
 val() { jq -r "$1" "$tmp/out"; }
 
 # ---------- ci-times.sh ----------
-# Run 1: queued 10s, tests 100s, lint 20s in parallel, a skipped deploy job.
-# Run 2: queued 20s, tests 200s, lint 40s, second attempt.
-# Run 3: queued 30s, tests 300s, lint 30s, with fractional seconds.
-cat > "$fix/runs.json" <<'EOF'
-[{"databaseId":1,"createdAt":"2026-12-01T10:00:00Z","attempt":1},
- {"databaseId":2,"createdAt":"2026-12-02T10:00:00Z","attempt":2},
- {"databaseId":3,"createdAt":"2026-12-03T10:00:00Z","attempt":1}]
-EOF
-echo "{\"jobs\":[$(job tests success 2026-12-01T10:00:10Z 2026-12-01T10:01:50Z),$(job lint success 2026-12-01T10:00:10Z 2026-12-01T10:00:30Z),$(job deploy skipped 2026-12-01T10:02:00Z 2026-12-01T10:02:00Z)]}" > "$fix/jobs-1.json"
-echo "{\"jobs\":[$(job tests success 2026-12-02T10:00:20Z 2026-12-02T10:03:40Z),$(job lint success 2026-12-02T10:00:20Z 2026-12-02T10:01:00Z)]}" > "$fix/jobs-2.json"
-echo "{\"jobs\":[$(job tests success 2026-12-03T10:00:30.000Z 2026-12-03T10:05:30.500Z),$(job lint success 2026-12-03T10:00:30Z 2026-12-03T10:01:00Z)]}" > "$fix/jobs-3.json"
+sha=0123456789abcdef0123456789abcdef01234567
+view() {
+    jq -n --argjson run "$1" --argjson attempt "$2" --arg start "$3" --arg tests "$4" \
+        --arg lint "$5" --arg sha "$sha" '
+        {databaseId: $run, attempt: $attempt, headSha: $sha, workflowDatabaseId: 55,
+         event: "pull_request", headBranch: "feat/x", status: "completed", conclusion: "success",
+         createdAt: "2026-12-01T10:00:00Z", startedAt: ("2026-12-01T" + $start[:2] + ":00:00Z"),
+         jobs: [
+             {databaseId: ($attempt * 10 + 1), name: "tests", status: "completed", conclusion: "success",
+              startedAt: ("2026-12-01T" + $start), completedAt: ("2026-12-01T" + $tests)},
+             {databaseId: ($attempt * 10 + 2), name: "lint", status: "completed", conclusion: "success",
+              startedAt: ("2026-12-01T" + $start), completedAt: ("2026-12-01T" + $lint)},
+             {name: "deploy", conclusion: "skipped"}
+         ]}' > "$fix/view-$1-$2.json"
+}
+view 1 1 10:00:10Z 10:01:50Z 10:00:30Z
+view 2 2 11:00:20Z 11:03:40Z 11:01:00Z
+view 3 3 12:00:30.000Z 12:05:30.500Z 12:01:00Z
+echo '[{"databaseId":1,"attempt":1},{"databaseId":2,"attempt":2},{"databaseId":3,"attempt":3}]' > "$fix/runs.json"
 
 check "measures three runs" 0 "$(ct --workflow ci.yml --event pull_request --limit 3)"
+check "history is diagnostic" history "$(val .status)"
 check "run count" 3 "$(val .runs)"
-check "reruns counted" 1 "$(val .reruns)"
-check "median wall time" 200 "$(val .wall_s)"
-check "median queue time" 20 "$(val .queue_s)"
+check "rerun attempts counted" 2 "$(val .reruns)"
+check "median wall time" true "$(val '.wall_s == 200')"
+check "median lag since attempt start" true "$(val '.first_job_lag_s == 20')"
+check "queue unknown" null "$(val .queue_s)"
 check "slowest job first" tests "$(val '.jobs[0].name')"
-check "job median" 200 "$(val '.jobs[0].median_s')"
+check "job median" true "$(val '.jobs[0].median_s == 200')"
 check "skipped job left out" 2 "$(val '.jobs | length')"
 check "filters passed to gh" yes "$(has 'run list --workflow ci.yml --event pull_request --status success --limit 3' "$fix/calls")"
 
-# Even count: median is the mean of the two middle values.
-echo '[{"databaseId":1,"createdAt":"2026-12-01T10:00:00Z","attempt":1},{"databaseId":2,"createdAt":"2026-12-02T10:00:00Z","attempt":2}]' > "$fix/runs.json"
+echo '[{"databaseId":1,"attempt":1},{"databaseId":2,"attempt":2}]' > "$fix/runs.json"
 check "two runs" 0 "$(ct --branch feat/x)"
-check "even median" 150 "$(val .wall_s)"
-
+check "even median" true "$(val '.wall_s == 150')"
+echo '[{"databaseId":3,"attempt":3}]' > "$fix/runs.json"
+check "one run is one history item" 0 "$(ct --limit 3)"
+check "latest attempt alone is one sample" 1 "$(val .attempts)"
+check "original creation two hours earlier ignored" true "$(val '.first_job_lag_s == 30')"
 echo '[]' > "$fix/runs.json"
 check "no runs exits 1" 1 "$(ct)"
 check "bad limit exits 5" 5 "$(ct --limit abc)"
 check "unknown flag exits 5" 5 "$(ct --nope)"
-echo '[{"databaseId":9,"createdAt":"2026-12-01T10:00:00Z","attempt":1}]' > "$fix/runs.json"
+echo '[{"databaseId":9,"attempt":1}]' > "$fix/runs.json"
 check "gh view failure exits 5" 5 "$(ct)"
+
+# One workflow run, three attempts. No list lookup can supply the older attempts.
+: > "$fix/calls"
+for i in 1 2 3; do
+    jq '.databaseId = 42' "$fix/view-$i-$i.json" > "$fix/view-42-$i.json"
+done
+cp "$fix/view-42-3.json" "$fix/original.json"
+request=(--workflow 55 --event pull_request --commit "$sha" --expect-job tests --expect-job lint)
+samples=(--sample 42:1:warm --sample 42:2:warm --sample 42:3:warm)
+measure() { ct "${request[@]}" "${samples[@]}"; }
+check "one run, three measured attempts" 0 "$(measure)"
+check "explicit mode" measured "$(val .status)"
+check "one distinct run" 1 "$(val .runs)"
+check "three attempts" 3 "$(val .attempts)"
+check "cache and revision recorded per attempt" true "$(val ".cache == \"warm\" and all(.samples[]; .cache == \"warm\" and .head_sha == \"$sha\")")"
+check "attempts selected" true "$(val '[.samples[].attempt] == [1,2,3]')"
+check "median and range" true "$(val '.wall_s == 200 and .wall_range_s == [100,300.5]')"
+check "job range and count" true "$(val '.jobs[1].range_s == [20,40] and .jobs[1].attempts == 3')"
+check "job run count" 1 "$(val '.jobs[1].runs')"
+check "no history lookup" no "$(has 'run list' "$fix/calls")"
+check "attempt start requested" yes "$(has 'run view 42 --attempt 3 --json .*startedAt' "$fix/calls")"
+check "too few samples" 1 "$(ct "${request[@]}" --sample 42:3:warm)"
+check "mixed caches" 1 "$(ct "${request[@]}" --sample 42:1:cold --sample 42:2:warm --sample 42:3:warm)"
+check "matching cold attempts" 0 "$(ct "${request[@]}" --sample 42:1:cold --sample 42:2:cold --sample 42:3:cold)"
+check "unverified cache" 1 "$(ct "${request[@]}" --sample 42:1:unknown --sample 42:2:warm --sample 42:3:warm)"
+check "duplicate attempts" 1 "$(ct "${request[@]}" "${samples[@]}" --sample 42:2:warm)"
+check "missing expected work" 1 "$(ct --workflow 55 --event pull_request --commit "$sha" "${samples[@]}")"
+check "missing revision" 1 "$(ct --workflow 55 --event pull_request --expect-job tests "${samples[@]}")"
+check "missing attempt" 1 "$(ct "${request[@]}" "${samples[@]}" --sample 42:4:warm)"
+check "missing attempt has no median" true "$(val '.status == "inconclusive" and (has("wall_s") | not)')"
+
+change_last() { jq "$1" "$fix/original.json" > "$fix/view-42-3.json"; }
+for change in 'del(.startedAt)' '.startedAt="0001-01-01T00:00:00Z"' '.startedAt="2026-12-01T12:01:00Z"'; do
+    change_last "$change"
+    check "wall still available without valid attempt start" 0 "$(measure)"
+    check "lag unknown for $change" true "$(val '.first_job_lag_s == null and .samples[2].first_job_lag_s == null')"
+done
+for change in '.headSha="other"' '.databaseId=43' '.attempt=1' '.event="push"' '.workflowDatabaseId=56' \
+        '.conclusion="failure"' '.status="in_progress"' 'del(.jobs[1])' '.jobs[0].conclusion="skipped"' \
+        '.jobs[0].conclusion="failure"' '.jobs[1].name="other"' '.jobs[0].databaseId=11' \
+        '.jobs[1].name="tests"' '.jobs[1].completedAt="2026-12-01T12:00:00Z"' \
+        'del(.jobs[0].completedAt)' '.jobs=[]' '{}'; do
+    change_last "$change"
+    check "reject $change" 1 "$(measure)"
+    check "no partial median for $change" true "$(val '.status == "inconclusive" and (has("wall_s") | not)')"
+done
 
 # ---------- junit-summary.py ----------
 cat > "$tmp/junit.xml" <<'EOF'

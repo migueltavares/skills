@@ -1,0 +1,4 @@
+interface:
+  display_name: "mig-verify-flow"
+  short_description: "Check what survives a save, reload or retry"
+  default_prompt: "Use $mig-verify-flow to check whether the saved draft survives a reload and reaches the preview."

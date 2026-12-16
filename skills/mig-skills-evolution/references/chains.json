@@ -34,7 +34,7 @@
   "mig-mode": {"always": ["unslop", "mig-mode/scripts/setup.sh"]},
   "mig-laravel-guardrails": {"always": ["mig-laravel-guardrails/scripts/install-global.sh", "mig-laravel-guardrails/scripts/laravel-db-guard.sh"]},
   "mig-skills-evolution": {
-    "always": ["mig-skills-evolution/scripts/inventory.py", "mig-skills-evolution/scripts/update.py", "mig-skills-evolution/scripts/report.py"],
+    "always": ["mig-skills-evolution/scripts/inventory.py", "mig-skills-evolution/scripts/update.py", "mig-skills-evolution/scripts/report.py", "mig-skills-evolution/scripts/shortcuts.py"],
     "monthly": ["mig-council"]
   }
 }

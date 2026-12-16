@@ -11,11 +11,12 @@ from html import escape
 from pathlib import Path
 
 from inventory import HOSTS, NAME
+from shortcuts import SOURCE, TARGETS
 
 SECTIONS = {"decisions": "Decisions", "sources": "Sources", "council": "Council verdict",
             "coverage": "Evidence and gaps"}
 STATUSES = {"tracked", "untracked", "unverifiable", "differs-from-lock",
-            "changed-since-verification", "host-conflict"}
+            "changed-since-verification", "host-conflict", "shortcut"}
 
 
 def number(value):
@@ -49,15 +50,15 @@ def observe(lines, period, names, public):
             raise ValueError
         if kind == "user":
             word = row.pop("leading", "")
-            name = word[1:] if word.startswith(("/", "$")) and word[1:] in names else None
+            name = names.get(word[1:]) if word.startswith(("/", "$")) else None
             truncated = row.pop("clipped", False)
             if not isinstance(truncated, bool) or messages.setdefault(key, name) != name:
                 raise ValueError
             if truncated:
                 clipped.add(key)
         elif kind in ("Skill", "read"):
-            name = row.pop("skill")
-            if row.pop("status") == "completed" and name in names:
+            name = names.get(row.pop("skill"))
+            if row.pop("status") == "completed" and name is not None:
                 if kind == "read":
                     reads.add((*key, name))
                 elif events.setdefault(key, name) != name:
@@ -83,16 +84,42 @@ def observe(lines, period, names, public):
                 skills={n: counts({n}) for n in public})
 
 
+def shortcut_inventory(snapshot, public):
+    rows = {}
+    counts = {host: Counter() for host in HOSTS}
+    for short, target in sorted(TARGETS.items()):
+        entry = snapshot["shortcuts"].get(short)
+        if not entry or entry.get("target") != target:
+            continue
+        hosts = entry.get("hosts", {})
+        if hosts.keys() - HOSTS.keys():
+            raise ValueError
+        # A separate installation can occupy the same short name.
+        owner = snapshot["skills"].get(short, {})
+        verified = public.get(target) == "tracked" and not owner.get("source")
+        states = {}
+        for host in HOSTS:
+            state = hosts.get(host, "unverified")
+            if state not in ("ready", "conflict", "missing", "stale", "unverified"):
+                raise ValueError
+            if state == "ready" and not verified:
+                state = "unverified"
+            states[host] = state
+            counts[host][state] += 1
+        rows[short] = dict(target=target, hosts=states)
+    return rows, counts
+
+
 def aggregate(snapshot, lines):
     period = window(snapshot)
-    names, public, statuses, placements = set(), {}, Counter(), {}
+    names, public, statuses, placements = {}, {}, Counter(), {}
     for name, info in sorted(snapshot["skills"].items()):
         state = info["status"]
         if not re.fullmatch(NAME, name) or state not in STATUSES:
             raise ValueError
-        names.add(name)
+        names[name] = name
         statuses[state] += 1
-        if name.startswith("mig-") and info.get("source") == "migueltavares/skills":
+        if name.startswith("mig-") and info.get("source") == SOURCE:
             public[name] = state
             placements[name] = {}
             for host in HOSTS:
@@ -100,9 +127,17 @@ def aggregate(snapshot, lines):
                 if loc not in ("shared", "linked", "missing", "separate", "unexpected-link", "unknown"):
                     raise ValueError
                 placements[name][host] = loc
-    return dict(window=period, statuses=statuses, skills=public, hosts=placements,
-                unclassified=number(snapshot.get("unclassified", 0)),
-                usage=observe(lines, period, names, public))
+    data = dict(window=period, statuses=statuses, skills=public, hosts=placements,
+                unclassified=number(snapshot.get("unclassified", 0)))
+    if "shortcuts" in snapshot:
+        data["shortcuts"], data["shortcut_counts"] = shortcut_inventory(snapshot, public)
+        data["command_hosts"] = [host for host in HOSTS if host in snapshot.get("command_hosts", [])]
+        # Observations carry no host. Resolve before deduplicating only when every host agrees.
+        for short, row in data["shortcuts"].items():
+            if all(state == "ready" for state in row["hosts"].values()):
+                names[short] = row["target"]
+    data["usage"] = observe(lines, period, names, public)
+    return data
 
 
 STYLE = """
@@ -138,6 +173,25 @@ def summary(data):
     return (f"<p><strong>{start} to {end} exclusive</strong></p>"
             f"<p>{users} of {threads} threads had user messages. Of {messages} user messages, {clipped} were clipped.</p>"
             f"<p>Totals across all recognized skills</p><dl>{cards}</dl>")
+
+
+def short_names(data):
+    if not data.get("shortcuts"):
+        return ""
+    checked = ", ".join(data["command_hosts"]) or "none"
+    rows = []
+    for label, states in (("Conflicts", ("conflict",)), ("Other holds", ("missing", "stale", "unverified"))):
+        cells = "".join(f"<td>{sum(counts.get(s, 0) for s in states)}</td>"
+                        for counts in data["shortcut_counts"].values())
+        rows.append(f"<tr><th scope=row>{label}</th><td></td>{cells}</tr>")
+    for short, row in data["shortcuts"].items():
+        cells = "".join(f"<td>{state}</td>" for state in row["hosts"].values())
+        rows.append(f"<tr><th scope=row>{short}</th><td>{row['target']}</td>{cells}</tr>")
+    return f"""<section><h2>Short names at baseline</h2>
+<p>Hosts with a supplied command list: {checked}. Ready means the installed files agree. Verify menu selection in the active project.</p>
+<p>Check who owns each conflicting name before using it. The report groups a short name with its full name only when every host reports ready.</p>
+<div><table><thead><tr><th>Short name</th><th>Full name</th><th>Codex</th><th>Claude Code</th><th>Antigravity</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table></div></section>"""
 
 
 def render(data, notes, previous):
@@ -177,6 +231,7 @@ def render(data, notes, previous):
 <main><header><small>Local report</small><h1>Skills review</h1>
 {sum(data['statuses'].values())} inventory entries &middot; {data['unclassified']} unclassified</header>
 {blocks.get('decisions', '')}
+{short_names(data)}
 <section><h2>Observed activity</h2>{summary(data)}{comparison}
 <p>Commands, completed tool events and completed reads overlap. They cannot establish successful executions.
 Reads can include research. Partial history and clipped text can hide activity.</p></section>

@@ -33,9 +33,17 @@ gh pr list --state open --json number,title,isDraft,baseRefName,reviewDecision,m
 
 Show a table (number, title, checks, review, mergeable) and ask "All of them, or which numbers?" with the host's question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_question` in Antigravity), so the thread shows it is waiting. Drafts never count as "all".
 
-## 2. Read the Deploy section
+## 2. Check the helpers and deploy instructions
 
-Once per repo, read the project's instructions: AGENTS.md, or CLAUDE.md when it holds the guidance instead of pointing to AGENTS.md. Use its `## Deploy` section for every PR in that repo. When the section is missing, read [references/prepare.md](references/prepare.md) and follow it before the first merge.
+Before preparing the repo or changing a PR, read the project's `## Deploy` section in AGENTS.md and the selected PRs' deploy notes. Check the helpers the active host will use.
+
+```bash
+bash <mig-merge dir>/scripts/preflight.sh <host skills dir> [fallback] [review] [actions] [manual] [relay]
+```
+
+Cleanup always needs `mig-merged`. Include `fallback` outside T3 Code, `review` for findings in T3 Code, `actions` for an Actions deploy, `manual` for a handoff to `mig-my-turn` and `relay` for remaining work in an order. Use the directory the host discovers, before resolving skill links. For a mixed installation check each requirement at the actual selected path. Recheck when a gate adds a requirement, before any write. Stop on a missing helper and name it. Merge approval never installs or updates skills.
+
+If the Deploy section is missing, read [references/prepare.md](references/prepare.md) and follow it before the first merge.
 
 ## 3. Order
 

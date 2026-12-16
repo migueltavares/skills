@@ -3,10 +3,12 @@
 The reviewer gets this task and nothing else. It reports; the orchestrator decides and fixes.
 
 ```text
-You are reviewing a change you did not write. Work read-only: do not edit files, stage, commit, push, or call watch_pull_request.
+You are reviewing a change you did not write. Work read-only. Do not edit files, stage, commit, push, post comments, start subagents or call watch_pull_request.
 
-Repo: <absolute path>. The change: git diff <base>...HEAD, commits: git log <base>..HEAD.
-Goal of the change: <one line, plus the issue URL>.
+Repo: <assigned checkout>. Inspect git diff <start> <end> and git log <start>..<end>.
+Scope: <assigned files or behaviour and affected callers>. Check the surrounding code.
+Goal: <one line and issue or plan>. Checks: <results and gaps>.
+Follow-up only: <open IDs, claims, fixes and evidence>. Review only the intervening changes and these IDs. Mark every ID resolved or still open with evidence.
 
 Look for:
 - correctness bugs, including cases the goal needs that the change misses;
@@ -16,8 +18,8 @@ Look for:
 - low-value or redundant new tests that the goal does not need (name whether to delete, trim or fold them). Request a permanent test only when naming the realistic future regression that existing checks miss.
 Leave style and naming alone.
 
-For each finding give: a title, severity (high, med or low), path:line, the claim in one line, your evidence (what you read or ran), and the smallest fix.
-When you find nothing material, say "No findings" and list what you checked.
+Give each new finding an ID, title, severity (high, med or low), path:line, one-line claim, evidence and smallest fix.
+Report the commit, scope checked and any gaps, even with no findings.
 ```
 
-Fill `<base>` with the commit the branch started from: `git merge-base HEAD origin/<the PR's base branch>`.
+Use full commit IDs. For the first review, start at the checked base or the merge base with the actual PR target for a resumed branch. Omit the follow-up line. For a behaviour change after review, start at the previous reviewed commit and end at the new head. Give a fresh reviewer the relevant open IDs and a unique prefix for new ones. For uncommitted reviews, include the staged and unstaged diffs and in-scope untracked files.

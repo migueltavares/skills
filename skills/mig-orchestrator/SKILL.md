@@ -3,7 +3,7 @@ name: mig-orchestrator
 description: Run an issue or plan step as orchestrator. Check the issue still holds, brief cheaper models with contracts, judge their work from git, get an independent review from another provider, and open the PR. Use for /mig-orchestrator <issue>, "orchestrate this", or a relay prompt that names it.
 metadata:
   credits:
-    - skill: tackle-task, plan-implementation, review-to-pr, delegate-plan
+    - skill: tackle-task, plan-implementation, review-to-pr, delegate-plan, open-pr
       author: gtapps
       url: https://github.com/gtapps/skills
       note: Adapted with the author's permission.
@@ -14,6 +14,10 @@ metadata:
     - skill: poteto-mode
       author: poteto
       url: https://github.com/cursor/plugins/blob/main/pstack/skills/poteto-mode/SKILL.md
+      license: MIT
+    - skill: create-verification-skill, maintain-verification-skill
+      author: poteto
+      url: https://github.com/cursor/plugins/tree/main/pstack/skills
       license: MIT
 ---
 
@@ -27,10 +31,12 @@ Input: an issue (`#42` or a URL), a step in a plan file, or a pasted task.
 
 Treat the task as a claim to disprove before planning it.
 
-When the prompt came from `mig-relay` with a `Checked: <verdict> at <sha>` line, the claim was checked minutes ago. Run `git fetch origin`, `git log --oneline <sha>..origin/<default branch> -- <the files under Where>` and `gh pr list --state open --search "<n>"`. When both print nothing, the verdict stands: go to step 2. Otherwise run the full check below.
+Check the repository, branch and `git status --short --branch`. Use the requested base, the existing PR's target or the required local dependency. For independent work, use the remote default branch or the local default without a remote. Refresh remote refs and resolve the selected ref to a full commit. Keep the PR target branch separate from the starting commit.
 
-1. Read the issue (`gh issue view <n> --json title,body,comments,state`) and check for an open PR that already covers it (`gh pr list --state open --search "<n>"`).
-2. Open the files and symbols it names. Read `git log` since it was written, since earlier work often fixes part of it.
+Reuse a `mig-relay` verdict only when the repository, base ref, full commit and starting HEAD match. Compare the issue URL, state and SHA-256 of `gh issue view <url> --json title,body,state,updatedAt,comments` and any plan blob ID at that commit. Check related PRs. Go to step 2 only on a complete match with no overlapping edits or covering PR. Otherwise repeat the full check.
+
+1. Read the current issue with comments and the plan if present. Inspect related open and merged PRs. Identify work to resume or avoid duplicating.
+2. Open the named files and symbols at the selected commit. Check its history and any existing work on the task branch separately.
 3. When reading can't settle a claimed bug, reproduce it.
 
 Reach one verdict, citing the files you read or the commands you ran:
@@ -49,7 +55,7 @@ Reach one verdict, citing the files you read or the commands you ran:
 
 Show the plan and wait when it leaves a real design choice open or the scope changed. Otherwise continue.
 
-When the project works through PRs and the checkout is on the default branch, create the branch now, before any delegation, as step 6.1 names it. Implementers then work on it, and a run that stops early leaves the default branch clean.
+Before any edits or delegation, use the project's direct commit branch or start the PR branch at the checked commit as step 6.1 describes. Verify `git rev-parse HEAD` matches it. For a resumed branch, verify its identity, base and existing commits instead. Preserve unrelated work. Stop on overlapping edits, an unavailable base or an unexplained mismatch.
 
 ## 3. Pick models
 
@@ -65,6 +71,8 @@ In T3 Code, call `orchestrator_capabilities` once and map each role to a model i
 
 Before the first delegation, verify every existing file and symbol named under `Where` in the brief. Mark new files, classes and symbols under `Create` instead of writing empty stubs in the parent, unless two parallel steps depend on the same new interface.
 
+Before each delegation record the checkout, branch, HEAD, `git status --short -uall`, staged and unstaged changes and digests of existing untracked files in scope. Keep this baseline private.
+
 For each step, in order:
 
 - In T3 Code, call `delegate_task` with `role: "implementation"`, the brief as `task`, and `target` set to the provider, model and options for the role. Keep the default async mode and `isolation: "shared"`, so the changes land in this checkout where step 5 reads them. Wait mode gives up after 45 seconds, far shorter than a step.
@@ -79,25 +87,25 @@ While a child runs, do work outside its fence: the next brief, the security logi
 
 ## 5. Judge from git
 
-For each step, after its implementer reports:
+Inspect each worker's checkout even after failure, cancellation, timeout or a missing report. Confirm the worker has stopped before another writer resumes its work.
 
-1. Read `git status` and the full `git diff`. Hand a diff over about 400 lines to a read-only subagent for a first pass, and keep the verdict yourself.
-2. Run the step's Verify command yourself, after the implementers have stopped.
-3. Check the diff against the contract and the fence.
+1. Compare branch, HEAD and `git status --short -uall` with the baseline. Inspect `git diff`, `git diff --cached`, new or changed untracked files and `git log -p <start>..HEAD`. Exclude secrets from output. Account for other workers and pre-existing edits. A clean tree can include a new commit.
+2. Check each change against the contract and fence. Preserve the work and stop on unexpected staging, commits, out-of-scope edits or unclear ownership. Report partial work and missing evidence before retrying. Hand a diff over about 400 lines to a read-only subagent for a first pass and keep the verdict yourself.
+3. Run each step's Verify yourself once the implementers stop. A failed delegation or missing diff needs an explanation before accepting the step.
 
 A step that misses its contract goes back with specific corrections, at most twice. After that, do it yourself. Security logic (authorization, permissions, payments, secrets, uploads, anything that touches personal data) is written or rewritten by the main thread.
 
-Then run the full test suite once, and every other check CI runs (lint, static analysis, dependency audit), so a push never fails on a check nobody ran locally. Use the project's local CI command when AGENTS.md names one. When step 7 changes no code, this run covers the PR as well.
+For closing verification, run the full suite and the project's CI checks. Repeat each brief's adjacent consumer check. For stateful UI work, run `mig-verify-flow` when installed, otherwise use the safe procedure in [references/brief.md](references/brief.md). Record the action, independent readback and consumer result or the precise blocker. Repeat affected checks after review fixes.
 
-Done when every step's Verify, the full suite and the CI checks pass in your own run.
+Show the results before committing. A required check that failed or could not run blocks completion.
 
 ## 6. Commit
 
 Read the project's workflow in AGENTS.md first. Most projects use a branch and a PR. Some commit straight to the default branch; for those, skip the branch in this step and follow the "No PR" path in step 8.
 
-1. Use the branch from step 2. When none was created there, use the project's branch convention, else `feat/<issue>-<slug>` or `fix/<issue>-<slug>`, branched from `origin/<default branch>`.
+1. Keep the branch from step 2. For new PR branches use the project's naming convention, else `feat/<issue>-<slug>` or `fix/<issue>-<slug>`. Direct commits follow the project's branch rule.
 2. When the task came from a work order (a `docs/handoff/` plan, a phase list), mark the item done in the same commit. Name the issue, not the PR: never push a commit only to add the PR number.
-3. Stage paths by name. Check the staged list for files that look like secrets (`.env`, keys, credentials) and stop if you find one.
+3. Stage only approved changes by path. Check for secrets and unrelated staged work. Keep both out of the commit.
 4. Write a message that says why the change exists. Record the commit as `<pre-review>`.
 
 ## 7. Independent review
@@ -106,26 +114,29 @@ Read the project's workflow in AGENTS.md first. Most projects use a branch and a
 2. Send each part to a reviewer from a provider that didn't write it, using the Review row in [references/models.md](references/models.md). When one provider wrote everything, one reviewer covers it all.
 3. In T3 Code, call `delegate_task` with `role: "review"` and a task built from [references/review.md](references/review.md). Elsewhere, use the other provider's CLI in read-only mode when it is installed, else a fresh-context subagent, and say in the Report that the review was same-provider.
 4. When a project rule skips or narrows the review for this step, follow it and say so in the Report.
-5. Verify every finding the way `mig-review-findings` step 2 does, with the same classes: Confirmed, Refuted, Partial, Needs investigation, Out of scope.
-6. Fix the Confirmed findings and the valid part of the Partial ones. Run focused tests that cover each fix, commit, then run the full suite and CI checks once on the final changed commit. Do not start a second review round for nits, declined findings, or comment-only edits.
-7. Needs investigation items stop the run for the user.
+5. Match every assigned part to a report at the reviewed commit. Recover missing coverage before editing. Merge duplicate findings under stable IDs and verify each with `mig-review-findings` step 2. Stop for the user on Needs investigation.
+6. Fix Confirmed findings and the valid part of Partial ones. Run and show focused checks before each fix commit. Keep the affected IDs open until verified.
+7. Only when behaviour changed since the last review, send a fresh independent reviewer the exact intervening diff, affected callers, checks and open IDs per [references/review.md](references/review.md). Repeat items 5 and 6. Reconcile every open ID with evidence. Skip another round for nits, declined suggestions or edits that leave behaviour unchanged.
+8. Allow at most two rounds including the first. Stop for a decision on unresolved material findings or missing required review. A round limit grants no approval. Repeat closing verification once if the reviewed work changed.
 
 ## 8. Open the PR
 
-**No PR.** When the project commits straight to the default branch: the local commits are already reviewed. When the full checks last passed on this exact `HEAD`, push. Otherwise run them once, then `git push`. Don't wait on remote CI unless AGENTS.md says to. Report, then invoke `mig-relay`.
+Confirm publication is authorized and the target repository, branch, issue and reviewed HEAD still match. Recheck any changed scope, diff or base before proceeding. Without permission, report local results and stop before pushing.
+
+**No PR.** When the project commits straight to the default branch, confirm checks passed on this exact HEAD and push with `git push`. Don't wait on remote CI unless AGENTS.md says to. Report, then invoke `mig-relay`.
 
 **With a PR:**
 
-1. Check for an existing PR with `gh pr list --head <branch>`.
+1. Before creating or retrying, run `gh pr list --state all --head <branch>`. Match the repository, head, target and task. Reuse an open match and preserve its text. Check its state and head again before any push. Stop on ambiguity, closure, merge or unexpected commits. After an uncertain response, verify remote state before repeating any write.
 2. Write a title and opening paragraph that lead with the user problem and why the change matters, not an inventory of edited files or symbols. Then cover: the behaviour before and after, a Verification section with the commands and proof (`Tests kept: none` is fine when ephemeral proof covered the change without adding a permanent test), a `## Deploy notes` section (migrations, saying if any drop or rewrite data, new env vars, queue or scheduler restarts, cache clears, server steps, and the rollback), and `Closes #<n>` with one "closes" per issue. The PR body covers the change. Reviewer model names are part of the review, so they go in the thread Report.
-3. In T3 Code, `pull_request_create` pushes, opens and links the PR in one call. Elsewhere, push with `git push -u origin HEAD`, write the body to a file, and run `gh pr create --body-file <file>`.
+3. For a new PR, use `pull_request_create` with the selected `base` in T3 Code. Elsewhere, push with `git push -u origin HEAD` and use `gh pr create --base <target> --body-file <file>`. On an existing PR only push missing reviewed commits. Confirm the remote PR, base and head match.
 4. In T3 Code, call `watch_pull_request` and end the turn. Handle failing checks and new review comments with `mig-review-findings` as they arrive. If the watcher stops with "could not read it", check `gh api rate_limit --jq .resources.graphql` and wait for `.resources.graphql.reset` instead of re-watching in a tight loop; never treat an incomplete read as green.
 
-Stop when the checks are green and every thread is resolved. Unwatch the PR, then report. Merging is the user's call, through `/mig-merge <n>`.
+Read the current PR state, head, mergeability, required checks, review decision and all review threads before reporting readiness. Missing or truncated data leaves readiness unverified. A new head invalidates prior checks. Unwatch once checks pass and all review requests are settled. Merging is the user's call through `/mig-merge <n>`.
 
 ## Report
 
-The PR URL or the pushed commit, the verdict from step 1, the model used for each role and where the pick came from, which reviewer covered which part of the diff, the checks before and after review, and each finding with its verdict. End with one line:
+Give the PR URL or commit and say what remains local. Report readiness at the current head, blockers, the step 1 verdict, model sources, review coverage, checks before and after review and each finding ID with its verdict. End with one line:
 
 ```text
 Loose ends: <steps done by hand and why> | <follow-ups> | <checks not run> | none

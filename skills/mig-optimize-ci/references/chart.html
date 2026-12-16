@@ -47,33 +47,32 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
         integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous"></script>
 <script>
-// Replace DATA with the measured numbers. "before" and "after" are ci-times.sh
-// output plus the test counts from junit-summary.py.
+// Copy only these ci-times.sh fields and the local counts from junit-summary.py.
 const DATA = {
-  before: { runs: 20, wall_s: 600, queue_s: 10, tests: 900,
+  before: { attempts: 3, cache: "warm", wall_s: 600, wall_range_s: [580, 620], tests: 900,
             jobs: [{ name: "tests", median_s: 540 }, { name: "lint", median_s: 60 }] },
-  after:  { runs: 3, wall_s: 200, queue_s: 10, tests: 450,
+  after:  { attempts: 3, cache: "warm", wall_s: 200, wall_range_s: [190, 220], tests: 450,
             jobs: [{ name: "tests", median_s: 170 }, { name: "lint", median_s: 30 }] }
 };
 
-const fmt = s => s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${Math.round(s)}s`;
+const fmt = s => `${s}s`;
 const b = DATA.before, a = DATA.after;
-const speedup = b.wall_s / a.wall_s;
-document.getElementById("speedup").textContent = `${speedup.toFixed(1)}× faster`;
+const overlaps = b.wall_range_s[0] <= a.wall_range_s[1] && a.wall_range_s[0] <= b.wall_range_s[1];
+const summary = side => `${side.attempts} attempts, ${side.cache} cache, ${side.wall_range_s.map(fmt).join(" to ")}`;
+document.getElementById("speedup").textContent =
+  b.cache !== a.cache ? "Inconclusive" : overlaps ? "Ranges overlap" : `${(b.wall_s / a.wall_s).toFixed(1)}× before / after`;
 document.getElementById("basis").textContent =
-  `Median CI wall time over ${b.runs} runs before and ${a.runs} runs after. Queue time is left out.`;
+  `Before, ${summary(b)}. After, ${summary(a)}. Wall time excludes the wait for the first job.`;
 
 const tiles = [
-  ["CI wall time", `${fmt(b.wall_s)} to ${fmt(a.wall_s)}`],
-  ["Time saved per run", fmt(b.wall_s - a.wall_s)],
-  ["Tests", `${b.tests} to ${a.tests}`],
-  ["Tests removed", String(b.tests - a.tests)]
+  ["Median CI wall time", `${fmt(b.wall_s)} to ${fmt(a.wall_s)}`],
+  ["Local test count", `${b.tests} to ${a.tests}`]
 ];
 document.getElementById("tiles").innerHTML = tiles.map(([l, v]) =>
   `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div></div>`).join("");
 
 const names = [...new Set([...b.jobs, ...a.jobs].map(j => j.name))];
-const pick = (set, n) => (set.find(j => j.name === n) || { median_s: 0 }).median_s;
+const pick = (set, n) => set.find(j => j.name === n)?.median_s ?? null;
 document.getElementById("jobs-box").style.height = `${Math.max(160, names.length * 56 + 60)}px`;
 const css = getComputedStyle(document.documentElement);
 const color = v => css.getPropertyValue(v).trim();

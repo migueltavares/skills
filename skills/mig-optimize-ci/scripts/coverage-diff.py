@@ -23,7 +23,9 @@ def covered_lines(path):
     """Return {file: set(line numbers with at least one hit)}."""
     root = ET.parse(path).getroot()
     lines = {}
-    if root.tag == "coverage" and root.find(".//project") is not None:
+    if root.tag != "coverage":
+        raise ValueError("expected Clover or Cobertura coverage")
+    if root.find(".//project") is not None:
         # Clover: <file name="..."><line num="3" type="stmt" count="1"/></file>
         for node in root.iter("file"):
             name = node.get("path") or node.get("name")
@@ -38,6 +40,8 @@ def covered_lines(path):
             for line in node.iter("line"):
                 if int(line.get("hits", "0")) > 0:
                     hits.add(int(line.get("number")))
+    if not lines or not all(lines):
+        raise ValueError("missing coverage files or file names")
     return lines
 
 
@@ -62,6 +66,8 @@ def main(argv):
         return 2
     try:
         before, after = covered_lines(argv[1]), covered_lines(argv[2])
+        if not any(before.values()):
+            raise ValueError("no covered lines in baseline")
     except (OSError, ET.ParseError, TypeError, ValueError) as err:
         print(f"ERROR cannot read coverage: {err}", file=sys.stderr)
         return 2

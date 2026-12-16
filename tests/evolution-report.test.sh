@@ -32,12 +32,13 @@ def run(*options, data="", fails=False):
     assert p.returncode == 0, p
     assert stat.S_IMODE(report.stat().st_mode) == 0o600
     html = report.read_text()
-    for marker in ("private-ref", "private/module", "mig-private"):
+    for marker in ("private-ref", "private/module", "mig-private", "private-alias", "private-host"):
         assert marker not in p.stdout + html + p.stderr, p
     return json.loads(p.stdout), html
 
 empty, html = run()
 assert empty["usage"] is None and "Usage unavailable" in html
+assert "shortcuts" not in empty and "Short names" not in html
 assert empty["hosts"]["mig-a"]["antigravity"] == "missing"
 assert "<td>shared</td><td>linked</td><td>missing</td>" in html
 run(fails=True)  # Existing output is never overwritten.
@@ -89,5 +90,80 @@ run("--previous", prior, fails=True)  # Overlapping windows.
 prior.write_text(json.dumps({**current, "window": ["2026-02-22", "2026-03-01"]}))
 _, html = run("--previous", prior, "--observations", data=data)
 assert "2026-02-22" in html
+report.unlink()
+
+baseline = json.loads(snapshot.read_text())
+ready = dict.fromkeys(skill["hosts"], "ready")
+baseline["skills"].update({
+    "mig-merge": {**skill, "hosts": {**skill["hosts"], "antigravity": "linked"}},
+    "merge": {"status": "shortcut"},
+    "mig-relay": skill,
+    "relay": {"source": "private/module", "status": "tracked"},
+    "mig-mode": skill,
+})
+baseline["shortcuts"] = {
+    "merge": {"target": "mig-merge", "hosts": ready},
+    "relay": {"target": "mig-relay", "hosts": {**ready, "claude-code": "conflict"}},
+    "mockup": {"target": "mig-mockup", "hosts": {"codex": "stale", "antigravity": "missing"}},
+    "mode": {"target": "mig-mode", "hosts": ready},
+    "private-alias": {"target": "mig-private", "hosts": ready},
+    "merged": {"target": "mig-private", "hosts": ready},
+}
+snapshot.write_text(json.dumps(baseline))
+check, html = run()
+assert check["usage"] is None and "Usage unavailable" in html
+assert set(check["shortcuts"]) == {"merge", "relay", "mockup"}
+assert check["shortcut_counts"]["claude-code"] == {"ready": 1, "conflict": 1, "unverified": 1}
+assert check["shortcut_counts"]["codex"]["stale"] == check["shortcut_counts"]["antigravity"]["missing"] == 1
+assert "Short names" in html and "<td>conflict</td>" in html and "<td>stale</td>" in html
+assert "<td>unverified</td>" in html
+assert "Conflicts</th><td></td><td>0</td><td>1</td><td>0</td>" in html
+assert "Other holds</th><td></td><td>2</td><td>1</td><td>2</td>" in html
+report.unlink()
+
+rows = []
+add(1, "user", leading="/merge")
+add(2, "user", leading="$merge")
+add(3, "user", leading="/relay")
+add(4, "user", leading="/mode")
+add(5, "user", leading="/merge/more")
+for name in ("merge", "mig-merge"):
+    add(6, "Skill", skill=name, status="completed")
+    add(7, "read", skill=name, status="completed")
+add(8, "Skill", skill="relay", status="completed")
+current, html = run("--previous", prior, "--observations", data="\n".join(rows * 2))
+usage = current["usage"]
+assert usage["skills"]["mig-merge"] == dict(commands=2, command_threads=1, skill_events=1, reads=1,
+                                            tool_or_read_threads=1, any_threads=1)
+assert usage["skills"]["mig-relay"]["any_threads"] == usage["skills"]["mig-mode"]["any_threads"] == 0
+assert (usage["totals"]["commands"], usage["totals"]["skill_events"], usage["totals"]["reads"]) == (3, 2, 1)
+report.unlink()
+
+# One uncertain host blocks attribution even if the remaining hosts agree.
+for state in ("missing", "stale", "conflict", "unverified"):
+    baseline["shortcuts"]["merge"]["hosts"] = {**ready, "claude-code": state}
+    snapshot.write_text(json.dumps(baseline))
+    data, _ = run("--observations", data=rows[0])
+    assert data["usage"]["skills"]["mig-merge"]["commands"] == 0
+    report.unlink()
+baseline["shortcuts"]["merge"]["hosts"] = ready
+baseline["skills"]["merge"] = {"source": "private/module", "status": "tracked"}
+snapshot.write_text(json.dumps(baseline))
+data, _ = run("--observations", data=rows[0])
+assert data["usage"]["skills"]["mig-merge"]["commands"] == 0
+report.unlink()
+del baseline["skills"]["merge"]
+for target in (None, {"source": "private/module", "status": "tracked"}):
+    baseline["skills"].pop("mig-merge", None)
+    if target:
+        baseline["skills"]["mig-merge"] = target
+    snapshot.write_text(json.dumps(baseline))
+    data, _ = run("--observations", data=rows[0])
+    assert "mig-merge" not in data["skills"]
+    assert set(data["shortcuts"]["merge"]["hosts"].values()) == {"unverified"}
+    report.unlink()
+baseline["shortcuts"]["merge"]["hosts"] = {**ready, "codex": "private-host"}
+snapshot.write_text(json.dumps(baseline))
+run(fails=True)
 print("Evolution report tests passed")
 PY

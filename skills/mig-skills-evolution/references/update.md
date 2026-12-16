@@ -48,3 +48,25 @@ On failure or interruption stop writing. Compare the lock, links and skill tree 
 2. Run `bash <mig-mode dir>/scripts/setup.sh --check` and `bash <mig-laravel-guardrails dir>/scripts/install-global.sh --check` on trusted configured installations. Read warnings, skipped hosts and duplicate hooks even on exit 0. Check the effective config paths. Offer a specific setup repair for approval and repeat the check after it runs.
 3. Check discovery in a fresh, authorized host session or its read-only inventory. Verify the intended name, source and invocation policy. Do not start new threads without permission, grant trust, enable plugins or invoke workflows to prove discovery. Report filesystem checks separately from runtime proof.
 4. Keep verified entries in `$state/verified.json` in inventory format. Merge only the entries that passed every applicable check, preserving earlier evidence for holds. Write a private temporary file and rename it into place. Store no raw CLI output or conversation data.
+
+## Short names
+
+Weekly and monthly inventories check the 17 public pairs. `mig-mode` has no shortcut. The check covers the shared directory, personal skill and command folders, plugin caches and project overrides up to the repository root. A cached plugin may be inactive. Check the effective owner before recommending a change.
+
+Compare both names with the host's built-in commands and other active entries. Put only competing names in a private `$run/commands.json`. For example, if a built-in owns `/merge`, use `{"claude-code":["/merge"]}`. The other keys are `codex` and `antigravity`. Omit a host when its catalog is unavailable. Never include arguments, paths or our own verified entries. Repeat the check in other projects in scope.
+
+The following command only inspects the installation. Set `run` and `commands` as in the baseline step.
+
+```bash
+python3 -B "$run/scripts/shortcuts.py" "${commands[@]}"
+```
+
+- `ready` means the tracked target, generated files and host paths agree. Confirm runtime selection separately.
+- `conflict` means either name is occupied or ambiguous. Keep the files. A host may select the other command before this shortcut runs.
+- `unverified` means the original needs attention. Check its release, lock, invocation policy and host links first.
+- `missing` needs no action unless requested. A broken link to the exact shared shortcut path can stay in place.
+- `stale` means a verified target changed. Use the full name until the shortcut has been refreshed.
+
+With approval, append `--apply merge seo-audit` for those two names, or list the other approved short names. Add `--refresh` only to rebind an unchanged generated shortcut after verifying a new target. Review the target and its dependencies first. The helper needs Python 3.9 or later, Bash, GNU `sha256sum`, the v3 global lock and all three host paths. It writes one explicit-only entry per short name and links it into Claude Code and Antigravity. It never registers another upstream skill or changes the global lock. Each name commits separately. Recheck earlier names after a failure.
+
+Inspect the generated instructions. Run only the fixed read command and compare its output with the original SKILL.md. Never run the workflow as a test. Check `--chain merge` with the needed conditions. Reload the host's skill list and check the selected path. Keep a refresh backup under `.shortcut-backup-*` beside the shared skills folder. To undo setup with approval, preserve the current files, remove only links this run created and move the verified shortcut out of discovery. Restore a saved binding only when the target still matches it.

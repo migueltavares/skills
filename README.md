@@ -1,6 +1,6 @@
 # mig skills
 
-Agent skills for Claude Code and Codex, built for repos where a merge to `main` deploys to production. Every skill starts with `mig-`, so typing `/mig` (or `$mig` in Codex) lists them together.
+Agent skills for Claude Code, Codex and Antigravity, built for repos where a merge to `main` deploys to production. Published names start with `mig-`. Type `/mig` or `$mig` in Codex to find them together. You can also enable short names locally.
 
 ## Install
 
@@ -20,6 +20,14 @@ Claude Code can also install them as a plugin, which turns on the database guard
 ```
 
 Call a skill as `/mig-merge 12` in Claude Code, or `$mig-merge 12` in Codex.
+
+## Optional short names
+
+Each skill except `mig-mode` can also respond to its name without `mig-`. For example, `/merge 12` and `/mig-merge 12` use the same local instructions. Codex uses `$merge 12` and `$mig-merge 12`. Existing names, automatic triggers, plugin entries and calls between skills stay the same.
+
+Ask `/mig-skills-evolution weekly` to check for collisions and enable the short names you want. Or follow the [manual setup](skills/mig-skills-evolution/references/update.md#short-names). It needs a shared global installation with all three host paths. A shortcut checks the original files before reading them. After a skill update, refresh its shortcut once you verify the new release.
+
+Check which skill the menu selects in each project. A project, plugin or built-in command can claim a name before the shortcut runs. The weekly report flags conflicts it can see. Keep using the verified full name if the short name is taken.
 
 ## Skills
 

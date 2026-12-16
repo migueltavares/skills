@@ -124,6 +124,7 @@ def window(mode, today):
 
 
 def chain(roots, conditions):
+    from shortcuts import TARGETS
     rules = json.loads((Path(__file__).parent.parent / "references/chains.json").read_bytes())
     allowed = {key for groups in rules.values() for key in groups}
     if set(conditions) - allowed or any(not re.fullmatch(NAME, r) for r in roots):
@@ -140,6 +141,8 @@ def chain(roots, conditions):
             continue
         paths.add(item)
         paths.add(item + "/SKILL.md")
+        if item in TARGETS:
+            pending.extend([TARGETS[item], item + "/checks.sha256", item + "/agents/openai.yaml"])
         for condition, requirements in rules.get(item, {}).items():
             if condition == "always" or condition in conditions:
                 pending.extend(requirements)
@@ -164,13 +167,22 @@ def chain(roots, conditions):
 
 
 if __name__ == "__main__":
+    from shortcuts import command_names, scan
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["weekly", "monthly"])
     parser.add_argument("--previous", type=Path)
+    parser.add_argument("--commands", type=Path, help="host commands to check for collisions")
     parser.add_argument("--chain", action="append", default=[])
     parser.add_argument("--need", action="append", default=[])
     args = parser.parse_args()
     data = inventory(json.loads(args.previous.read_bytes()) if args.previous else None)
+    commands = command_names(args.commands)
+    data["shortcuts"] = scan(data, commands)
+    data["command_hosts"] = sorted(commands)
+    for name, result in data["shortcuts"].items():
+        if "ready" in result["hosts"].values() and data["skills"][name]["status"] == "untracked":
+            data["skills"][name]["status"] = "shortcut"
     data["window"] = window(args.mode, date.today())
     if args.mode == "monthly":
         args.need.append("monthly")

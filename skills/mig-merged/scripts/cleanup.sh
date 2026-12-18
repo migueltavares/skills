@@ -15,9 +15,10 @@
 #   cleanup.sh
 #       Sweep: list merged branches and worktrees left behind. Deletes nothing.
 #
-# Both read-only modes still fetch from origin. Run the script from any checkout
-# of the repo; it works in the main checkout. The worktree the caller's shell
-# runs in is detached, never removed. LAST reminds the caller to verify both
+# Both read-only modes still fetch from the remote: origin when it exists,
+# otherwise the remote the main checkout's branch tracks, otherwise the only
+# one. Run the script from any checkout of the repo; it works in the main
+# checkout. The worktree the caller's shell runs in is detached, never removed. LAST reminds the caller to verify both
 # paths and remove that checkout last. Never execute output as a command.
 #
 # A worktree holding untracked files, or ignored files beyond dependencies,
@@ -40,7 +41,7 @@ while [ $# -gt 0 ]; do
         --plan) plan=true ;;
         --closed) allow_closed=true ;;
         --skip-worktree) [ $# -ge 2 ] || die "--skip-worktree needs a path"; skips+=("$(realpath -m "$2")"); shift ;;
-        -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
         *) [[ "$1" =~ ^#?[0-9]+$ ]] || die "unknown argument: $1"; prs+=("${1#\#}") ;;
     esac
     shift
@@ -110,6 +111,23 @@ open_prs_on() {
         | jq -r --arg b "$1" '[.[] | select(.headRefName == $b or .baseRefName == $b) | "#\(.number)"] | join(" ")'
 }
 
+# The remote that holds the PR branches: origin when it exists, otherwise the
+# remote the main checkout's branch tracks, otherwise the only remote.
+pick_remote() {
+    local remotes cur up
+    remotes=$(g remote) || return 1
+    if grep -qx origin <<<"$remotes"; then echo origin; return 0; fi
+    cur=$(g branch --show-current)
+    if [ -n "$cur" ]; then
+        up=$(g config --get "branch.$cur.remote" || true)
+        if [ -n "$up" ] && grep -qxF -- "$up" <<<"$remotes"; then echo "$up"; return 0; fi
+    fi
+    [ -n "$remotes" ] && [ "$(wc -l <<<"$remotes")" -eq 1 ] && { echo "$remotes"; return 0; }
+    return 1
+}
+remote=$(pick_remote) || die "no origin remote, and the main checkout's branch tracks none of: $(g remote | tr '\n' ' ')"
+[[ "$remote" =~ ^[A-Za-z0-9._-]+$ ]] || die "unsupported remote name: $remote"
+
 # gh and git must point at the same repository, or the PR checks prove nothing
 # about the branches being deleted.
 repo=$(ghm repo view --json nameWithOwner,url) || die "gh repo view failed"
@@ -117,21 +135,21 @@ gh_repo=$(jq -er .nameWithOwner <<<"$repo") || die "missing repository name"
 repo_url=$(jq -er '.url | select(type == "string" and startswith("https://"))' <<<"$repo") || die "missing repository URL"
 repo_host=${repo_url#https://}
 repo_host=${repo_host%%/*}
-for url in "$(g remote get-url origin)" "$(g remote get-url --push --all origin)"; do
-    [[ "$url" != *$'\n'* ]] || die "multiple origin push targets"
+for url in "$(g remote get-url "$remote")" "$(g remote get-url --push --all $remote)"; do
+    [[ "$url" != *$'\n'* ]] || die "multiple $remote push targets"
     case "$url" in
         git@*:*) host=${url#git@}; host=${host%%:*} ;;
         https://*|http://*|ssh://*) host=${url#*://}; host=${host%%/*}; host=${host##*@} ;;
-        *) die "cannot verify origin host" ;;
+        *) die "cannot verify $remote host" ;;
     esac
-    [ "${host,,}" = "${repo_host,,}" ] || die "origin host differs from gh"
+    [ "${host,,}" = "${repo_host,,}" ] || die "$remote host differs from gh"
     slug=$(sed -E 's#^(git@[^:]+:|ssh://[^/]+/|https?://[^/]+/)##; s#\.git$##' <<<"$url")
-    [ "${slug,,}" = "${gh_repo,,}" ] || die "gh uses $gh_repo but origin differs. Run gh repo set-default, or fix origin."
+    [ "${slug,,}" = "${gh_repo,,}" ] || die "gh uses $gh_repo but $remote differs. Run gh repo set-default, or fix $remote."
 done
 
-g fetch -q --prune origin || die "git fetch origin failed in $main"
-default=$(g ls-remote --symref origin HEAD | awk '/^ref:/{sub("refs/heads/", "", $2); print $2; exit}')
-[ -n "$default" ] || die "cannot read origin's default branch"
+g fetch -q --prune "$remote" || die "git fetch $remote failed in $main"
+default=$(g ls-remote --symref "$remote" HEAD | awk '/^ref:/{sub("refs/heads/", "", $2); print $2; exit}')
+[ -n "$default" ] || die "cannot read $remote's default branch"
 
 # ---------- Sweep: list candidates, delete nothing ----------
 if [ ${#prs[@]} -eq 0 ]; then
@@ -145,15 +163,15 @@ if [ ${#prs[@]} -eq 0 ]; then
         n="" oid=""
         read -r n oid < <(jq -r --arg b "$b" 'first(.[] | select(.headRefName == $b)) | "\(.number) \(.headRefOid)"' <<<"$merged_json")
         [ -n "${n:-}" ] || continue
-        has_commit "$oid" || g fetch -q origin "pull/$n/head" 2>/dev/null || continue
+        has_commit "$oid" || g fetch -q "$remote" "pull/$n/head" 2>/dev/null || continue
         where=()
         if g show-ref -q --verify "refs/heads/$b"; then
             g merge-base --is-ancestor "refs/heads/$b" "$oid" || continue
             where+=("local")
         fi
-        if g show-ref -q --verify "refs/remotes/origin/$b"; then
-            g merge-base --is-ancestor "refs/remotes/origin/$b" "$oid" || continue
-            where+=("origin")
+        if g show-ref -q --verify "refs/remotes/$remote/$b"; then
+            g merge-base --is-ancestor "refs/remotes/$remote/$b" "$oid" || continue
+            where+=("$remote")
         fi
         while read -r p; do [ -n "$p" ] && where+=("worktree $p"); done < <(worktrees_on "$b")
         [ ${#where[@]} -gt 0 ] || continue
@@ -161,7 +179,7 @@ if [ ${#prs[@]} -eq 0 ]; then
         [ -n "$stacked" ] && where+=("base of open $stacked")
         say "CANDIDATE #$n $b: $(IFS=,; echo "${where[*]}" | sed 's/,/, /g')"
         found=1
-    done < <({ g for-each-ref --format='%(refname:lstrip=2)' refs/heads; g for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin; } | grep -vx 'HEAD' | sort -u)
+    done < <({ g for-each-ref --format='%(refname:lstrip=2)' refs/heads; g for-each-ref --format='%(refname:lstrip=3)' "refs/remotes/$remote"; } | grep -vx 'HEAD' | sort -u)
     [ "$found" -eq 1 ] || say "CANDIDATE none"
     finish
 fi
@@ -181,12 +199,12 @@ else
         fi
     fi
     if [ "$main_branch" = "$default" ]; then
-        if g merge -q --ff-only "origin/$default" 2>/dev/null; then
+        if g merge -q --ff-only "$remote/$default" 2>/dev/null; then
             say "UPDATED $default in $main at $(g rev-parse --short HEAD)"
             changes=$(g status --porcelain | wc -l)
             [ "$changes" -gt 0 ] && say "NOTE $changes uncommitted files in $main came along"
         else
-            flag "KEPT $default in $main: it can't fast-forward to origin/$default"
+            flag "KEPT $default in $main: it can't fast-forward to $remote/$default"
         fi
     fi
 fi
@@ -229,10 +247,10 @@ for n in "${prs[@]}"; do
             flag "OPEN $on uses $b as head or base: retarget or merge it first, then run this again for #$n"
             keep=true
         fi
-        if ! has_commit "$oid" && ! g fetch -q origin "pull/$n/head"; then
+        if ! has_commit "$oid" && ! g fetch -q "$remote" "pull/$n/head"; then
             stop "#$n: cannot fetch its head $oid"; keep=true
         fi
-        for ref in "refs/heads/$b" "refs/remotes/origin/$b"; do
+        for ref in "refs/heads/$b" "refs/remotes/$remote/$b"; do
             g show-ref -q --verify "$ref" || continue
             if ! late=$(g log --format=%h "$oid..$ref"); then
                 stop "git log $oid..$ref failed"; keep=true; continue
@@ -266,7 +284,7 @@ for n in "${prs[@]}"; do
             elif [ "$path" = "$caller" ]; then
                 if $plan; then
                     say "WOULD detach $path, this shell's worktree"
-                elif git -C "$path" switch -q --detach "origin/$default"; then
+                elif git -C "$path" switch -q --detach "$remote/$default"; then
                     say "DETACHED $path, this shell's worktree"
                     detached=$path
                 else
@@ -299,25 +317,25 @@ for n in "${prs[@]}"; do
             fi
         fi
         # Read the live tip and open PRs again: a push or a new PR can land after the checks above.
-        live=$(g ls-remote --exit-code --heads origin "refs/heads/$b"); rc=$?
+        live=$(g ls-remote --exit-code --heads "$remote" "refs/heads/$b"); rc=$?
         if [ "$rc" -eq 2 ]; then
-            say "GONE origin/$b: GitHub already removed it"
+            say "GONE $remote/$b: GitHub already removed it"
         elif [ "$rc" -ne 0 ]; then
-            stop "git ls-remote origin failed for $b"
+            stop "git ls-remote $remote failed for $b"
         else
             live=$(cut -f1 <<<"$live")
             if ! has_commit "$live" || ! g merge-base --is-ancestor "$live" "$oid"; then
-                flag "CHANGED origin/$b moved to ${live:0:7}, which is not in #$n: kept"
+                flag "CHANGED $remote/$b moved to ${live:0:7}, which is not in #$n: kept"
             elif ! on=$(open_prs_on "$b"); then
                 stop "gh pr list failed for $b"
             elif [ -n "$on" ]; then
                 flag "OPEN $on uses $b as head or base: kept"
             elif $plan; then
-                say "WOULD delete origin/$b"
-            elif g push -q origin --delete "$b"; then
-                say "DELETED origin/$b"
+                say "WOULD delete $remote/$b"
+            elif g push -q "$remote" --delete "$b"; then
+                say "DELETED $remote/$b"
             else
-                stop "git push origin --delete $b failed"
+                stop "git push $remote --delete $b failed"
             fi
         fi
     fi

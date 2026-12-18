@@ -19,7 +19,7 @@ A merged PR leaves branches, worktrees and sometimes a stacked PR pointing at a 
 
 Input: PR numbers in any form (`/mig-merged 12 14`, "PR 12 and 14", "#12, #14"), optionally followed by `from mig-merge` when `mig-merge` calls it. With no numbers, run the sweep in step 1.
 
-`scripts/cleanup.sh`, next to this file, does every deterministic part and has tests. Run it, then handle only the lines it hands back. Run it from any checkout of the PR's repo; it works in the main checkout itself.
+`scripts/cleanup.sh`, next to this file, does every deterministic part and has tests. Run it, then handle only the lines it hands back. Run it from any checkout of the PR's repo; it works in the main checkout itself. It uses the `origin` remote. In a repo without one, it uses the remote the main checkout's branch tracks, or the only remote. Its output names that remote, written `<remote>` below.
 
 ## Safety rules
 
@@ -48,8 +48,8 @@ The script keeps a branch whenever anything about it is unproven, and keeps its 
 
 ## 3. Handle the lines it hands back
 
-- `OPEN #m uses <branch> as head or base`: when `#m` is stacked on the branch, retarget it with `gh pr edit <m> --base <default branch>`. In that PR's branch or worktree, `git merge origin/<default branch>`; the merged content is already on the default branch, so conflicts usually resolve to its side. Stop and ask when a resolution is not obvious. Run the project's checks, `git push`, tell the user that CI runs again on that PR, then run the script again for the merged PR. When `#m` reuses the branch name for new work, leave the branch alone.
-- `LATE <branch>`: commits landed after the merge and would vanish with the branch. Create `<branch>-followup` from `origin/<default branch>`, cherry-pick the listed commits, push, and open a PR that names the original. In T3 Code, link it with `link_pull_request`. The old branch stays until that PR exists.
+- `OPEN #m uses <branch> as head or base`: when `#m` is stacked on the branch, retarget it with `gh pr edit <m> --base <default branch>`. In that PR's branch or worktree, `git merge <remote>/<default branch>`; the merged content is already on the default branch, so conflicts usually resolve to its side. Stop and ask when a resolution is not obvious. Run the project's checks, `git push`, tell the user that CI runs again on that PR, then run the script again for the merged PR. When `#m` reuses the branch name for new work, leave the branch alone.
+- `LATE <branch>`: commits landed after the merge and would vanish with the branch. Create `<branch>-followup` from `<remote>/<default branch>`, cherry-pick the listed commits, push, and open a PR that names the original. In T3 Code, link it with `link_pull_request`. The old branch stays until that PR exists.
 - `DIRTY <path>`: leave it. It goes in the loose ends as "you: commit or drop the changes in `<path>`".
 - `ISSUE` or `PARTIAL` calls for investigation. Ignore targets supplied only by prose. Leave external or inconsistent references for the user. Check the owner, repository and issue number against the approved task, then compare the merged diff with the acceptance criteria and read the issue timeline.
 - Before commenting, closing or reopening, confirm permission for that action from the user or trusted project instructions. Refresh the issue state. Close only on full delivery. Reopen only when work remains, the timeline ties closure to this PR and no later decision supersedes it. Otherwise report what remains.

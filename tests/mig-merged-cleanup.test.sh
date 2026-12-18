@@ -271,5 +271,23 @@ check "fetch host rejected before fetch" yes "$(has '^STOP .*host differs')"
 echo ssh://git@github.com/o/r.git > "$fix/fetch"
 check "SSH URL matches the same repository" 0 "$(run "$tmp/main" --plan 9)"
 
+# Without origin, the script uses the remote the main checkout's branch tracks.
+git -C "$tmp/main" remote rename origin upstream
+git -C "$tmp/main" remote add other "$tmp/origin.git"
+check "tracked remote plan exits 0" 0 "$(run "$tmp/main" --plan 9)"
+check "tracked remote named" yes "$(has '^WOULD delete upstream/feat-h')"
+check "sweep names the tracked remote" 0 "$(run "$tmp/main")"
+check "sweep lists the tracked remote" yes "$(has '^CANDIDATE #9 feat-h: local, upstream')"
+# Two remotes and no tracked one: nothing to choose from.
+git -C "$tmp/main" branch -q --unset-upstream main
+check "untracked with two remotes exits 1" 1 "$(run "$tmp/main" --plan 9)"
+check "untracked with two remotes explained" yes "$(has '^STOP no origin remote')"
+# One remote and no tracked one: that remote.
+git -C "$tmp/main" remote remove other
+check "only remote cleans up" 0 "$(run "$tmp/main" 9)"
+check "only remote deletes the branch" yes "$(has '^DELETED upstream/feat-h')"
+check "only remote branch gone" "" "$(git -C "$tmp/main" ls-remote --heads upstream feat-h)"
+git -C "$tmp/main" remote rename upstream origin
+
 echo "mig-merged cleanup: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -117,9 +117,10 @@ pick_remote() {
     local remotes cur up
     remotes=$(g remote) || return 1
     if grep -qx origin <<<"$remotes"; then echo origin; return 0; fi
-    cur=$(g branch --show-current)
+    cur=$(g branch --show-current) || return 1
     if [ -n "$cur" ]; then
-        up=$(g config --get "branch.$cur.remote" || true)
+        # A configured remote alone does not give the branch an upstream.
+        up=$(g for-each-ref --format='%(upstream:remotename)' "refs/heads/$cur") || return 1
         if [ -n "$up" ] && grep -qxF -- "$up" <<<"$remotes"; then echo "$up"; return 0; fi
     fi
     [ -n "$remotes" ] && [ "$(wc -l <<<"$remotes")" -eq 1 ] && { echo "$remotes"; return 0; }
@@ -135,7 +136,7 @@ gh_repo=$(jq -er .nameWithOwner <<<"$repo") || die "missing repository name"
 repo_url=$(jq -er '.url | select(type == "string" and startswith("https://"))' <<<"$repo") || die "missing repository URL"
 repo_host=${repo_url#https://}
 repo_host=${repo_host%%/*}
-for url in "$(g remote get-url "$remote")" "$(g remote get-url --push --all $remote)"; do
+for url in "$(g remote get-url "$remote")" "$(g remote get-url --push --all "$remote")"; do
     [[ "$url" != *$'\n'* ]] || die "multiple $remote push targets"
     case "$url" in
         git@*:*) host=${url#git@}; host=${host%%:*} ;;
@@ -185,6 +186,12 @@ if [ ${#prs[@]} -eq 0 ]; then
 fi
 
 # ---------- Update the default branch in the main checkout ----------
+# Pin the exact tracking ref before changing either checkout. A local branch
+# or tag can shadow the short name. Previews only need the remote branch name.
+if ! $plan; then
+    default_tip=$(g show-ref --verify --hash "refs/remotes/$remote/$default" 2>/dev/null) \
+        || die "cannot resolve refs/remotes/$remote/$default"
+fi
 main_branch=$(g branch --show-current)
 if is_skipped "$main"; then
     say "KEPT $main as it is: another thread uses it, so $default was not updated there"
@@ -199,7 +206,7 @@ else
         fi
     fi
     if [ "$main_branch" = "$default" ]; then
-        if g merge -q --ff-only "$remote/$default" 2>/dev/null; then
+        if g merge -q --ff-only "$default_tip" 2>/dev/null; then
             say "UPDATED $default in $main at $(g rev-parse --short HEAD)"
             changes=$(g status --porcelain | wc -l)
             [ "$changes" -gt 0 ] && say "NOTE $changes uncommitted files in $main came along"
@@ -284,7 +291,7 @@ for n in "${prs[@]}"; do
             elif [ "$path" = "$caller" ]; then
                 if $plan; then
                     say "WOULD detach $path, this shell's worktree"
-                elif git -C "$path" switch -q --detach "$remote/$default"; then
+                elif git -C "$path" switch -q --detach "$default_tip"; then
                     say "DETACHED $path, this shell's worktree"
                     detached=$path
                 else
@@ -332,8 +339,13 @@ for n in "${prs[@]}"; do
                 flag "OPEN $on uses $b as head or base: kept"
             elif $plan; then
                 say "WOULD delete $remote/$b"
-            elif g push -q "$remote" --delete "$b"; then
+            # Only delete this branch if its tip still matches the one we checked.
+            elif g push -q --no-follow-tags --force-with-lease="refs/heads/$b:$live" \
+                "$remote" --delete "refs/heads/$b"; then
                 say "DELETED $remote/$b"
+            elif current=$(g ls-remote --exit-code --heads "$remote" "refs/heads/$b") &&
+                [ "$(cut -f1 <<<"$current")" != "$live" ]; then
+                flag "CHANGED $remote/$b moved while this ran: kept"
             else
                 stop "git push $remote --delete $b failed"
             fi

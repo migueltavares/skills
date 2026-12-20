@@ -26,7 +26,7 @@ has() { grep -q -- "$1" "$tmp/out" && echo yes || echo no; }
 exists() { [ -e "$1" ] && echo yes || echo no; }
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ALLOW_PROTOCOL=file
 fix="$tmp/fix"
 mkdir -p "$tmp/bin" "$fix"
 # Give the local fixture network identities only for the two URL checks.
@@ -41,6 +41,10 @@ if [[ "$1" == -C && "$3 $4" == "remote get-url" ]]; then
         cat "$FIX/fetch" 2>/dev/null || echo https://github.com/o/r.git
     fi
     exit 0
+fi
+# A competing push lands after cleanup's final ls-remote, before Git starts the deletion.
+if [[ "$1" == -C && "$3" == push && -n "$ADVANCE_RACE_TO" ]]; then
+    "$REAL_GIT" -C "$2" push -q origin "$ADVANCE_RACE_TO:refs/heads/feat-race" || exit 1
 fi
 exec "$REAL_GIT" "$@"
 EOF
@@ -251,6 +255,14 @@ check "sweep skips late branch" no "$(has 'CANDIDATE #2')"
 check "sweep marks stacked base" yes "$(has '^CANDIDATE #3 feat-c: .*base of open #30')"
 check "sweep keeps feat-h" yes "$(remote_has feat-h)"
 
+# A feature-only clone can still preview cleanup without tracking the default branch.
+git clone -q --single-branch -b feat-h "$tmp/origin.git" "$tmp/narrow" || exit 1
+check "narrow sweep exits 0" 0 "$(run "$tmp/narrow")"
+check "narrow sweep lists feat-h" yes "$(has '^CANDIDATE #9 feat-h: local, origin')"
+check "narrow plan exits 0" 0 "$(run "$tmp/narrow" --plan 9)"
+check "missing default ref stops real cleanup" 1 "$(run "$tmp/narrow" 9)"
+check "missing default ref keeps branch" yes "$(remote_has feat-h)"
+
 # gh pointing at another repo than origin stops everything.
 echo other/repo > "$fix/repo"
 check "repo mismatch exits 1" 1 "$(run "$tmp/main" 9)"
@@ -271,7 +283,17 @@ check "fetch host rejected before fetch" yes "$(has '^STOP .*host differs')"
 echo ssh://git@github.com/o/r.git > "$fix/fetch"
 check "SSH URL matches the same repository" 0 "$(run "$tmp/main" --plan 9)"
 
+# Let Git decide whether to accept the deletion after a concurrent push.
+race=$(branch feat-race); pr 20 MERGED feat-race "$race"
+late=$(git commit-tree "$race^{tree}" -p "$race" -m concurrent) || exit 1
+check "concurrent push exits 3" 3 "$(ADVANCE_RACE_TO="$late" run "$tmp/main" 20)"
+check "concurrent push reported" yes "$(has '^CHANGED origin/feat-race')"
+check "no deletion reported for the new tip" no "$(has '^DELETED origin/feat-race')"
+check "new remote commit survives" "$late" "$(git -C "$tmp/origin.git" rev-parse -q --verify refs/heads/feat-race)"
+
 # Without origin, the script uses the remote the main checkout's branch tracks.
+u=$(branch feat-u); pr 21 MERGED feat-u "$u"; wt "$tmp/wt-u" feat-u
+s=$(branch feat-s); pr 22 MERGED feat-s "$s"; wt "$tmp/wt-s" feat-s
 git -C "$tmp/main" remote rename origin upstream
 git -C "$tmp/main" remote add other "$tmp/origin.git"
 check "tracked remote plan exits 0" 0 "$(run "$tmp/main" --plan 9)"
@@ -282,11 +304,28 @@ check "sweep lists the tracked remote" yes "$(has '^CANDIDATE #9 feat-h: local, 
 git -C "$tmp/main" branch -q --unset-upstream main
 check "untracked with two remotes exits 1" 1 "$(run "$tmp/main" --plan 9)"
 check "untracked with two remotes explained" yes "$(has '^STOP no origin remote')"
+# A remote setting alone leaves main without an upstream branch.
+git -C "$tmp/main" config branch.main.remote upstream
+check "missing branch.main.merge exits 1" 1 "$(run "$tmp/main" 21)"
+check "missing merge setting explained" yes "$(has '^STOP no origin remote')"
+check "ambiguous remote keeps worktree" yes "$(exists "$tmp/wt-u")"
+check "ambiguous remote keeps local branch" yes "$(local_has feat-u)"
+check "ambiguous remote keeps remote branch" "$u" "$(git -C "$tmp/origin.git" rev-parse -q --verify refs/heads/feat-u)"
+git -C "$tmp/main" config --unset branch.main.remote
 # One remote and no tracked one: that remote.
 git -C "$tmp/main" remote remove other
 check "only remote cleans up" 0 "$(run "$tmp/main" 9)"
 check "only remote deletes the branch" yes "$(has '^DELETED upstream/feat-h')"
 check "only remote branch gone" "" "$(git -C "$tmp/main" ls-remote --heads upstream feat-h)"
+
+# A local branch named upstream/main must not supply the commit for either checkout.
+git branch upstream/main "$s" || exit 1
+new_main=$(git commit-tree 'main^{tree}' -p main -m updated) || exit 1
+git push -q upstream "$new_main:refs/heads/main" || exit 1
+check "shadowed remote name exits 0" 0 "$(run "$tmp/wt-s" 22)"
+check "main fast-forwards to the remote commit" "$new_main" "$(git rev-parse refs/heads/main)"
+check "caller detaches despite shadowing branch" "" "$(git -C "$tmp/wt-s" branch --show-current)"
+check "caller detaches at the remote commit" "$new_main" "$(git -C "$tmp/wt-s" rev-parse HEAD)"
 git -C "$tmp/main" remote rename upstream origin
 
 echo "mig-merged cleanup: $pass passed, $fail failed"

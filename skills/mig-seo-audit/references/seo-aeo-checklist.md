@@ -44,9 +44,11 @@ Sitemap: https://<domain>/sitemap.xml
 
 Add `Disallow:` lines to every group for folders that exist in the web root but aren't public pages, such as `/mockups/`.
 
+`Disallow` stops crawling, not indexing. Google can't see a `noindex` on a page it may not crawl, so a blocked page can stay in the results. To take out a page that is already indexed, let it be crawled with `noindex` or a 404, and add the `Disallow` only once it has left the index. The same goes for filter, sort and search URLs. A private page needs a login or a 404, since `robots.txt` is public.
+
 ## llms.txt
 
-A Markdown file at the site root that summarizes the site for AI tools. Plain facts, no marketing tone. Structure:
+A Markdown file at the site root that summarizes the site for AI tools. Plain facts, no marketing tone. Google says it ignores the file, so it is there for other AI tools, and a missing one is a low-severity finding. Structure:
 
 ```markdown
 # <Product>
@@ -177,6 +179,8 @@ Test each blocked path with `curl -I` after the user applies it.
 ## Redirects
 
 One canonical host. `http://` redirects to `https://`, and `www.` redirects to the bare domain (or the reverse, matching the canonical tags), with 301s that keep the path. Check with `curl -sI` on `http://www.<domain>/some/path`.
+
+When the launch replaces an older site, `migration.md` covers the redirects for its URLs.
 
 ## Agent readiness
 

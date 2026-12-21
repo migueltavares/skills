@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 SKIP = {"node_modules", "vendor", ".git", ".cache", "dist", "build", "worktrees"}
 CLAUDE = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md")
@@ -21,8 +22,25 @@ LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
 
 
 def git(folder, *args):
-    run = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True)
+    safe = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "safe.bareRepository=explicit"]
+    run = subprocess.run(["git", "--no-optional-locks", *safe, "-C", str(folder), *args], capture_output=True, text=True)
     return run.stdout.strip() if run.returncode == 0 else None
+
+
+def uncommitted(folder):
+    """Count changes, or None when the repo's own config names a program that `git status` would run."""
+    config = git(folder, "config", "--show-scope", "--name-only", "--get-regexp", r"^(filter\..*|core\.fsmonitor)$") or ""
+    if any(line.split("\t")[0] in ("local", "worktree") for line in config.splitlines()):
+        return None
+    status = git(folder, "status", "--porcelain")
+    return None if status is None else len(status.splitlines())
+
+
+def repo_name(url):
+    """Return owner/name from a remote URL. The host and any credential never leave this function."""
+    path = urlsplit(url).path if "://" in url else url.partition(":")[2]
+    parts = path.strip("/").removesuffix(".git").split("/")
+    return "/".join(parts) if len(parts) == 2 and all(re.fullmatch(r"[\w.-]+", part) for part in parts) else None
 
 
 def read(path):
@@ -72,8 +90,6 @@ def survey(folder):
     texts.update({str(f.relative_to(folder)): read(f) or "" for f in own})
     handwritten = {name: BOOST.sub("", text) for name, text in texts.items()}
     top = git(folder, "rev-parse", "--show-toplevel")
-    # Only owner/name leaves this function, because a remote URL can hold a credential.
-    remote = re.search(r"([^/:]+/[^/:]+?)(?:\.git)?$", git(folder, "remote", "get-url", "origin") or "") if top else None
     missing = sorted({
         f"{name}: {link}" for name, text in handwritten.items() for link in LINK.findall(text)
         if "://" not in link and not link.startswith(("mailto:", "/", "~")) and not (folder / link).exists()
@@ -86,10 +102,10 @@ def survey(folder):
             boost = "unreadable"
     return {
         "folder": str(folder),
-        "repo": remote.group(1) if remote else None,
+        "repo": repo_name(git(folder, "remote", "get-url", "origin") or "") if top else None,
         "git": bool(top),
         "branch": git(folder, "branch", "--show-current") if top else None,
-        "dirty": len((git(folder, "status", "--porcelain") or "").splitlines()) if top else None,
+        "dirty": uncommitted(folder) if top else None,
         "tracked": (git(folder, "ls-files", "AGENTS.md", *CLAUDE) or "").splitlines() if top else [],
         "state": kind,
         "above": [str(f) for f in files if f not in own],
@@ -184,8 +200,9 @@ def main():
             print(f"    above: {', '.join(row['above'])}")
         if row["generated"] or row["boost_guidelines"]:
             print(f"    generated: {row['generated'] or 'none'}, boost guidelines {row['boost_guidelines']}")
-        if row["git"] and (row["dirty"] or row["branch"] != "main"):
-            print(f"    git: branch {row['branch'] or 'detached'}, {row['dirty']} uncommitted")
+        if row["git"] and (row["dirty"] != 0 or row["branch"] != "main"):
+            changes = "changes not checked, own filter or monitor" if row["dirty"] is None else f"{row['dirty']} uncommitted"
+            print(f"    git: branch {row['branch'] or 'detached'}, {changes}")
         if row["capitals"]:
             print(f"    capitals: {row['capitals']}")
         for link in row["missing_links"]:

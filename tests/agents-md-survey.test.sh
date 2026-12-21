@@ -29,25 +29,40 @@ mkdir -p "$HOME/.claude/projects/$(printf %s "$root/linked" | sed 's/[^A-Za-z0-9
 log="$HOME/.claude/projects/$(printf %s "$root/linked" | sed 's/[^A-Za-z0-9]/-/g')/a.jsonl"
 printf '%s\n' "{\"attachment\":{\"type\":\"instructions\",\"files\":[\"$root/linked/CLAUDE.md\"]}}" 'not json "instructions"' > "$log"
 
+# A repo's own config must not run commands, and a remote must never print a credential.
+project hostile; git -C "$root/hostile" init -q -b main
+git -C "$root/hostile" config core.fsmonitor "touch $tmp/ran-fsmonitor; false"
+git -C "$root/hostile" remote add origin https://user:hunter3@example.test/name.git
+project filtered; git -C "$root/filtered" init -q -b main
+echo '* filter=evil' > "$root/filtered/.gitattributes"
+git -C "$root/filtered" add AGENTS.md
+git -C "$root/filtered" config filter.evil.clean "touch $tmp/ran-filter; cat"
+echo changed >> "$root/filtered/AGENTS.md"
+git -C "$root/filtered" remote add origin git@github.com:Mine/filtered.git
+
 before=$(find "$root" -type f -exec sha256sum {} + | sort)
 python3 "$survey" --json --sessions "$root" > "$tmp/out.json"
 [ "$before" = "$(find "$root" -type f -exec sha256sum {} + | sort)" ] || { echo "FAIL: survey changed a file"; exit 1; }
+for ran in "$tmp"/ran-*; do [ ! -e "$ran" ] || { echo "FAIL: repo config ran a command: ${ran##*/}"; exit 1; }; done
 python3 - "$tmp/out.json" "$root" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1])); root = sys.argv[2] + "/"
 rows = {p["folder"].replace(root, ""): p for p in data["projects"]}
 want = {"alone": "agents-only", "linked": "link-only", "imported": "import", "symlinked": "import", "split": "split",
-        "local": "split", "parent": "import", "parent/child": "blocked-above", "claude": "claude-only", "boosted": "agents-only"}
+        "local": "split", "parent": "import", "parent/child": "blocked-above", "claude": "claude-only", "boosted": "agents-only",
+        "hostile": "agents-only", "filtered": "agents-only"}
 assert {k: v["state"] for k, v in rows.items()} == want, {k: v["state"] for k, v in rows.items()}
 assert rows["boosted"]["capitals"] == 1 and rows["boosted"]["generated"]["AGENTS.md"] > 0
 assert rows["boosted"]["boost_guidelines"] is True
 assert rows["boosted"]["missing_links"] == ["AGENTS.md: docs/gone.md"]
-assert rows["alone"]["repo"] == "Mine/alone" and "hunter2" not in json.dumps(data)
+assert rows["alone"]["repo"] == "Mine/alone" and "hunter" not in json.dumps(data)
+assert rows["hostile"]["repo"] is None and rows["filtered"]["repo"] == "Mine/filtered"
+assert rows["alone"]["dirty"] == 1 and rows["hostile"]["dirty"] is None and rows["filtered"]["dirty"] is None
 assert rows["linked"]["sessions"] == {"CLAUDE.md": 1}
 assert [len(r["folders"]) for r in data["repeated"]] == [3]
 PY
 python3 "$survey" --owner mine "$root" > "$tmp/out.txt"
 grep -q "Mine/alone" "$tmp/out.txt" || { echo "FAIL: owner filter lost its repo"; exit 1; }
-grep -q "^Skipped, other owner or no remote (9)" "$tmp/out.txt" || { echo "FAIL: skipped folders not listed"; exit 1; }
+grep -q "^Skipped, other owner or no remote (10)" "$tmp/out.txt" || { echo "FAIL: skipped folders not listed"; exit 1; }
 if python3 "$survey" "$root/nowhere" 2>/dev/null; then echo "FAIL: accepted a missing folder"; exit 1; fi
 echo "agents-md survey: ok"

@@ -31,6 +31,7 @@
     "laravel": ["mig-laravel-guardrails"]
   },
   "mig-audit-codebase": {"relay": ["mig-relay"], "laravel": ["mig-laravel-guardrails"]},
+  "mig-seo-audit": {"migration": ["mig-seo-audit/scripts/check-redirects.sh"]},
   "mig-mode": {"always": ["unslop", "mig-mode/scripts/setup.sh"]},
   "mig-laravel-guardrails": {"always": ["mig-laravel-guardrails/scripts/install-global.sh", "mig-laravel-guardrails/scripts/laravel-db-guard.sh"]},
   "mig-skills-evolution": {

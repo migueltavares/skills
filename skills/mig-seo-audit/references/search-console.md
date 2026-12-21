@@ -25,7 +25,9 @@ Sitemaps > Add a new sitemap > `sitemap.xml`. The status should turn to "Success
 Once the site has a few weeks of data:
 
 - Queries with many impressions and a low click rate need a better title or description for that page.
-- Queries ranking in positions 5 to 20 are the closest wins. Make sure the page that ranks answers that query clearly, near the top.
+- Queries ranking in positions 5 to 20 are the closest wins. Improve the page that already ranks, so it answers that query clearly, near the top. A second page for the same query would compete with it.
+- A query where two or more pages share the impressions: open the query, then the Pages tab. When neither ranks well and both serve the same need, merge the weaker page into the stronger one with a 301.
+- Long queries phrased as questions are ready-made FAQ entries and headings.
 
 ## Bing Webmaster Tools
 

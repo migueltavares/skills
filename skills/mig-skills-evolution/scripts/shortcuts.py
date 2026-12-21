@@ -15,7 +15,7 @@ from update import locked
 
 
 TARGETS = {name: "mig-" + name for name in (
-    "audit-codebase", "catch-up", "council", "laravel-guardrails", "memory-evolution",
+    "agents-md", "audit-codebase", "catch-up", "council", "laravel-guardrails", "memory-evolution",
     "merge", "merged", "mockup", "my-turn", "optimize-ci", "orchestrator", "pt-pt",
     "relay", "review-findings", "seo-audit", "skills-evolution", "verify-flow",
 )}

@@ -20,6 +20,7 @@
     "portuguese"
   ],
   "skills": [
+    "./skills/mig-agents-md",
     "./skills/mig-audit-codebase",
     "./skills/mig-catch-up",
     "./skills/mig-council",

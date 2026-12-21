@@ -28,4 +28,4 @@ These rules apply in every session. A project's own instructions add to them, an
 
 - A prompt meant for another thread or agent goes in one fenced `text` block, ready to paste.
 - Steps the user runs by hand (a server, a dashboard, DNS) go one per message, through `mig-my-turn`. Wait for each result before the next step.
-- Project facts live in the project's AGENTS.md, and CLAUDE.md points to it.
+- Project facts live in the project's AGENTS.md, which every host loads. Don't add a CLAUDE.md, since it stops Claude Code from reading AGENTS.md unless it holds `@AGENTS.md`.

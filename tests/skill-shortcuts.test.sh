@@ -27,7 +27,7 @@ for root in HOSTS.values():
     root.mkdir(parents=True)
 LOCK.parent.mkdir(parents=True)
 targets = {p.parent.name for p in (repo / "skills").glob("mig-*/SKILL.md")}
-assert len(sc.TARGETS) == 17 and set(sc.TARGETS.values()) == targets - {"mig-mode"}
+assert len(sc.TARGETS) == 18 and set(sc.TARGETS.values()) == targets - {"mig-mode"}
 entries = {}
 for target in targets:
     path = SHARED / target

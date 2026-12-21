@@ -49,6 +49,7 @@ Check which skill the menu selects in each project. A project, plugin or built-i
 | [mig-audit-codebase](skills/mig-audit-codebase/SKILL.md) | `/mig-audit-codebase`, or add `invisible` | Audits security, data safety, performance and reliability, verifies each finding, files issues, and writes the work order. |
 | [mig-pt-pt](skills/mig-pt-pt/SKILL.md) | loads for any Portuguese text | Writes and reviews European Portuguese: vocabulary, grammar, formats and AI tells, with a per-project glossary and a script that flags Brazilian forms. |
 | [mig-seo-audit](skills/mig-seo-audit/SKILL.md) | `/mig-seo-audit https://example.pt` | Audits a public site and sets up SEO, AI search, analytics with consent, Cloudflare, Search Console, redirects from an older site and the contact form. |
+| [mig-agents-md](skills/mig-agents-md/SKILL.md) | `/mig-agents-md`, or `/mig-agents-md all` | Surveys how each project's instruction files load, then trims AGENTS.md to what the code can't show, with a report to approve before any PR. |
 | [mig-memory-evolution](skills/mig-memory-evolution/SKILL.md) | `/mig-memory-evolution` | Finds rules repeated across project memories and gives each one home: a skill, the global rules, a hook or a checklist. |
 | [mig-skills-evolution](skills/mig-skills-evolution/SKILL.md) | `/mig-skills-evolution weekly` or `monthly` | Checks installations and usage, then writes a private HTML report. Monthly reviews compare upstream changes and ask the full council. Both modes run by hand. |
 
@@ -64,7 +65,7 @@ How they chain:
 
 ## Project conventions
 
-The skills read project facts from `AGENTS.md`, which Codex and Claude Code both use. Keep `CLAUDE.md` as a pointer to it (`@AGENTS.md`). Two sections matter:
+The skills read project facts from `AGENTS.md`, which Codex and Claude Code (2.1.277 or later) both load on their own. A project needs no `CLAUDE.md`. Where one must stay, it holds `@AGENTS.md`, because a plain link to the file loads nothing. Two sections matter:
 
 - `## Deploy` says how a merge reaches production: a GitHub Actions workflow, or a manual command on a named server. `mig-merge` writes it the first time it runs in a repo.
 - Work orders live in `docs/handoff/<date>-<slug>.md`. `mig-relay` reads the newest one.

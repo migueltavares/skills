@@ -19,6 +19,12 @@ report_fail() {
     echo "FAIL $1: $2"
 }
 
+# Maps come from crawls and logs, so a line is never trusted as a curl option,
+# a URL pattern or another protocol. -q must stay the first argument.
+fetch() {
+    curl -q -s -g -o /dev/null --max-time 20 --proto '=http,https' --proto-redir '=http,https' "$@"
+}
+
 # curl reports a bare origin with a trailing slash, so the map may omit it.
 normalise() {
     if [[ "$1" =~ ^https?://[^/]+$ ]]; then echo "$1/"; else echo "$1"; fi
@@ -33,7 +39,12 @@ while read -r old new extra || [ -n "${old:-}" ]; do
         continue
     fi
 
-    first=$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$old")
+    if [[ ! "$old" =~ ^https?://[^/] ]] || { [ "$new" != gone ] && [[ ! "$new" =~ ^https?://[^/] ]]; }; then
+        report_fail "$old" "both URLs must start with http:// or https://"
+        continue
+    fi
+
+    first=$(fetch -w '%{http_code}' --url "$old")
     if [ "$new" = gone ]; then
         case "$first" in
             404 | 410) pass=$((pass + 1)) ;;
@@ -42,8 +53,8 @@ while read -r old new extra || [ -n "${old:-}" ]; do
         continue
     fi
 
-    read -r hops final landed < <(curl -sL -o /dev/null --max-time 20 --max-redirs 10 \
-        -w '%{num_redirects} %{http_code} %{url_effective}\n' "$old")
+    read -r hops final landed < <(fetch -L --max-redirs 10 \
+        -w '%{num_redirects} %{http_code} %{url_effective}\n' --url "$old")
     if [ "$first" = 000 ]; then
         report_fail "$old" "no response"
     elif [ "$first" != 301 ] && [ "$first" != 308 ]; then

@@ -14,6 +14,7 @@ ROUTES = {
     "/one-hop": (301, "/new"), "/permanent": (308, "/new"), "/home": (301, "/"),
     "/temporary": (302, "/new"), "/chain": (301, "/one-hop"),
     "/broken": (301, "/missing"), "/loop": (301, "/loop"), "/retired": (410, None),
+    "/file": (301, "file:///etc/hostname"), "/list[1-2]": (301, "/new"),
 }
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -38,7 +39,7 @@ base="http://127.0.0.1:$(cat "$tmp/port")"
 count=0
 # expect <exit code> <text the output must contain> <map text>
 expect() {
-    printf "$3" > "$tmp/map"
+    printf -- "$3" > "$tmp/map"
     code=0
     bash "$check" "$tmp/map" > "$tmp/log" 2>&1 || code=$?
     if [ "$code" != "$1" ] || ! grep -qF -- "$2" "$tmp/log"; then
@@ -63,6 +64,13 @@ expect 1 'FAIL' "$base/loop $base/new\n"
 expect 1 'no response' "http://127.0.0.1:1/x $base/new\n"
 expect 1 'exactly two fields' "$base/one-hop\n"
 expect 1 '1 passed, 1 failed' "$base/temporary $base/new\n$base/one-hop $base/new\n"
+expect 1 'must start with http' "--output=$tmp/injected $base/new\n"
+expect 1 'must start with http' "-K$tmp/config $base/new\n"
+expect 1 'must start with http' "file:///etc/hostname gone\n"
+expect 1 'must start with http' "$base/one-hop /new\n"
+test ! -e "$tmp/injected"
+expect 1 'landed on' "$base/file $base/new\n"
+expect 0 '1 passed, 0 failed' "$base/list[1-2] $base/new\n"
 expect 2 'STOP the map has no URLs' "# nothing\n"
 if bash "$check" "$tmp/absent" > "$tmp/log" 2>&1; then echo 'missing map passed'; exit 1; fi
 grep -q '^STOP usage' "$tmp/log"

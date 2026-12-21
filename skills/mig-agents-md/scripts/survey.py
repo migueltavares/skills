@@ -22,18 +22,10 @@ LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
 
 
 def git(folder, *args):
+    """Read refs and config only. Commands that read files, such as `git status`, can run programs a repo's config names."""
     safe = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "safe.bareRepository=explicit"]
     run = subprocess.run(["git", "--no-optional-locks", *safe, "-C", str(folder), *args], capture_output=True, text=True)
     return run.stdout.strip() if run.returncode == 0 else None
-
-
-def uncommitted(folder):
-    """Count changes, or None when the repo's own config names a program that `git status` would run."""
-    config = git(folder, "config", "--show-scope", "--name-only", "--get-regexp", r"^(filter\..*|core\.fsmonitor)$") or ""
-    if any(line.split("\t")[0] in ("local", "worktree") for line in config.splitlines()):
-        return None
-    status = git(folder, "status", "--porcelain")
-    return None if status is None else len(status.splitlines())
 
 
 def repo_name(url):
@@ -105,8 +97,6 @@ def survey(folder):
         "repo": repo_name(git(folder, "remote", "get-url", "origin") or "") if top else None,
         "git": bool(top),
         "branch": git(folder, "branch", "--show-current") if top else None,
-        "dirty": uncommitted(folder) if top else None,
-        "tracked": (git(folder, "ls-files", "AGENTS.md", *CLAUDE) or "").splitlines() if top else [],
         "state": kind,
         "above": [str(f) for f in files if f not in own],
         "chars": {name: len(text) for name, text in texts.items()},
@@ -200,9 +190,8 @@ def main():
             print(f"    above: {', '.join(row['above'])}")
         if row["generated"] or row["boost_guidelines"]:
             print(f"    generated: {row['generated'] or 'none'}, boost guidelines {row['boost_guidelines']}")
-        if row["git"] and (row["dirty"] != 0 or row["branch"] != "main"):
-            changes = "changes not checked, own filter or monitor" if row["dirty"] is None else f"{row['dirty']} uncommitted"
-            print(f"    git: branch {row['branch'] or 'detached'}, {changes}")
+        if row["git"] and row["branch"] != "main":
+            print(f"    git: branch {row['branch'] or 'detached'}")
         if row["capitals"]:
             print(f"    capitals: {row['capitals']}")
         for link in row["missing_links"]:

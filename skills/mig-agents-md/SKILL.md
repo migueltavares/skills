@@ -73,6 +73,8 @@ Read the whole file and every file it points to. Check each claim against the co
 
 For Laravel Boost, set `"guidelines": false` in `boost.json` and remove the generated block, including copies of it in reference files. Its MCP server and skills stay. Without the setting, the next `boost:update` writes the block back. Keep the few lines that differ from the framework's defaults.
 
+Next.js 16 does the same. `next dev` writes the block between the `nextjs-agent-rules` markers back into AGENTS.md when it is missing or out of date. Keep it as the installed version generates it, or set `agentRules: false` in the Next.js config, which is an app change.
+
 In Claude Code, the user can also run `/doctor prompt-audit`. Treat its findings as candidates and check them like any other claim.
 
 ## 4. Report and wait

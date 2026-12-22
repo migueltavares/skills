@@ -22,7 +22,7 @@ Read the project's instructions: AGENTS.md, or CLAUDE.md when it holds the guida
 - Nothing of the above means a manual deploy. Ask the user where they run it (a server alias, never a secret), the directory, the command, and how they know it worked.
 - A repo that ships nothing on merge (a library, a docs or skills repo) gets `Method: none`. Confirm it with the user before writing it.
 
-Then write the section into the file that owns the guidance, never into both. When neither file exists, create AGENTS.md, plus a CLAUDE.md that holds only `@AGENTS.md`.
+Then write the section into the file that owns the guidance, never into both. When neither file exists, create AGENTS.md alone. Claude Code reads it when the repo has no CLAUDE.md.
 
 ```markdown
 ## Deploy

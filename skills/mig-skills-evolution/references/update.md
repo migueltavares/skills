@@ -51,7 +51,7 @@ On failure or interruption stop writing. Compare the lock, links and skill tree 
 
 ## Short names
 
-Weekly and monthly inventories check the 17 public pairs. `mig-mode` has no shortcut. The check covers the shared directory, personal skill and command folders, plugin caches and project overrides up to the repository root. A cached plugin may be inactive. Check the effective owner before recommending a change.
+Weekly and monthly inventories check the 18 public pairs. `mig-mode` has no shortcut. The check covers the shared directory, personal skill and command folders, plugin caches and project overrides up to the repository root. A cached plugin may be inactive. Check the effective owner before recommending a change.
 
 Compare both names with the host's built-in commands and other active entries. Put only competing names in a private `$run/commands.json`. For example, if a built-in owns `/merge`, use `{"claude-code":["/merge"]}`. The other keys are `codex` and `antigravity`. Omit a host when its catalog is unavailable. Never include arguments, paths or our own verified entries. Repeat the check in other projects in scope.
 

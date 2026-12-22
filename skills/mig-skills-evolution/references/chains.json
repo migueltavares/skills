@@ -1,4 +1,8 @@
 {
+  "mig-agents-md": {
+    "always": ["mig-agents-md/scripts/survey.py"],
+    "actions": ["mig-mode/scripts/setup.sh"]
+  },
   "mig-merge": {
     "always": ["mig-merged", "mig-merged/scripts/cleanup.sh"],
     "actions": ["mig-merge/scripts/wait-deploy.sh"],

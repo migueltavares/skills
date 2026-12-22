@@ -1,0 +1,6 @@
+interface:
+  display_name: "mig-agents-md"
+  short_description: "Trim and correct each project's AGENTS.md"
+  default_prompt: "Use $mig-agents-md."
+policy:
+  allow_implicit_invocation: false

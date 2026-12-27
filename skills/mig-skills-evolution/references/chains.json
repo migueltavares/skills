@@ -19,7 +19,12 @@
     "always": ["mig-orchestrator"],
     "drop": ["mig-merged", "mig-merged/scripts/cleanup.sh"]
   },
-  "mig-merged": {"relay": ["mig-relay"]},
+  "mig-merged": {
+    "always": ["mig-merged/scripts/cleanup.sh"],
+    "relay": ["mig-relay"]
+  },
+  "mig-mockup": {"always": ["mig-mockup/scripts/check.mjs"]},
+  "mig-pt-pt": {"always": ["mig-pt-pt/scripts/check-pt.sh"]},
   "mig-relay": {"delegation": ["mig-orchestrator"]},
   "mig-orchestrator": {
     "always": ["mig-orchestrator/references/brief.md", "mig-orchestrator/references/models.md", "mig-orchestrator/references/review.md", "mig-review-findings"],

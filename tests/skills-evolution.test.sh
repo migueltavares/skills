@@ -177,7 +177,7 @@ run --apply
 cmp home/.claude/skills/demo/SKILL.md repo/skills/demo/SKILL.md
 PYTHONPATH="$scripts" python3 -B - <<'PY'
 from datetime import date
-from inventory import chain, window, SHARED
+from inventory import chain, window, HOSTS, SHARED
 basic = chain(["mig-merge"], [])
 assert "mig-merged/scripts/cleanup.sh" in basic["missing"]["codex"]
 assert "mig-review-findings/SKILL.md" not in basic["required"]
@@ -194,6 +194,22 @@ for caller, helper in helpers.items():
     path.write_text(helper)
 for missing in chain(["mig-merge", "mig-optimize-ci"], ["fallback"])["missing"].values():
     assert set(helpers.values()) <= set(missing)
+for shortcut, script in (("merged", "cleanup.sh"), ("mockup", "check.mjs"), ("pt-pt", "check-pt.sh")):
+    skill = "mig-" + shortcut
+    helper = f"{skill}/scripts/{script}"
+    for root in HOSTS.values():
+        for file in (f"{skill}/SKILL.md", helper, f"{shortcut}/SKILL.md",
+                     f"{shortcut}/checks.sha256", f"{shortcut}/agents/openai.yaml"):
+            path = root / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+    for name in (skill, shortcut):
+        assert chain([name], [])["missing"] == {host: [] for host in HOSTS}, name
+        for host, root in HOSTS.items():
+            (root / helper).unlink()
+            expected = {key: [helper] if key == host else [] for key in HOSTS}
+            assert chain([name], [])["missing"] == expected, (name, host, helper)
+            (root / helper).touch()
 assert "mig-review-findings/SKILL.md" in chain(["mig-skills-evolution"], ["monthly"])["required"]
 assert "mig-council/SKILL.md" not in chain(["mig-skills-evolution"], [])["required"]
 assert window("weekly",date(2026,1,1)) == ["2025-12-25","2026-01-01"]
